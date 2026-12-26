@@ -24,6 +24,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->append(AssignCorrelationId::class);
 
         $middleware->api(prepend: [
+            \Illuminate\Http\Middleware\HandleCors::class,
             EnsureFrontendRequestsAreStateful::class,
         ]);
 
