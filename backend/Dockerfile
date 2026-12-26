@@ -24,4 +24,6 @@ RUN composer install --no-dev --no-interaction
 
 EXPOSE 8000
 
+RUN mkdir -p storage/framework/views storage/framework/cache storage/logs bootstrap/cache && chmod -R 777 storage bootstrap/cache
+
 CMD ["php", "artisan", "serve", "--host=0.0.0.0", "--port=8000"]
