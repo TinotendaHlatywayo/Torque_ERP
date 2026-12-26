@@ -21,8 +21,6 @@ services:
     container_name: tms_backend
     restart: always
     working_dir: /var/www/html
-    volumes:
-      - ./backend:/var/www/html
     environment:
       - APP_NAME=TMS_ERP
       - APP_ENV=local

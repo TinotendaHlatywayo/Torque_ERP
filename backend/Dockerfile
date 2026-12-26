@@ -8,13 +8,19 @@ RUN apt-get update && apt-get install -y \
     libxml2-dev \
     zip \
     unzip \
-    libzip-dev
+    libzip-dev \
+    libcurl4-openssl-dev \
+    pkg-config
 
 RUN docker-php-ext-install pdo_mysql mbstring dom xml curl pcntl bcmath gd zip
 
 COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
 
 WORKDIR /var/www/html
+
+COPY . .
+
+RUN composer install --no-dev --no-interaction
 
 EXPOSE 8000
 
