@@ -21,9 +21,8 @@ WORKDIR /var/www/html
 COPY . .
 
 RUN composer install --no-dev --no-interaction
+RUN mkdir -p storage/framework/views storage/framework/cache storage/logs bootstrap/cache && chmod -R 777 storage bootstrap/cache
 
 EXPOSE 8000
 
-RUN mkdir -p storage/framework/views storage/framework/cache storage/logs bootstrap/cache && chmod -R 777 storage bootstrap/cache
-
-CMD ["php", "artisan", "serve", "--host=0.0.0.0", "--port=8000"]
+CMD ["sh", "-c", "php artisan migrate --force && php artisan db:seed --force && php artisan serve --host=0.0.0.0 --port=8000"]
