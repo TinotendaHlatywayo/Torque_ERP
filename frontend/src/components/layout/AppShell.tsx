@@ -53,6 +53,10 @@ const THEME_OPTIONS: { value: Theme; label: string }[] = [
 ]
 
 export function AppShell({ children }: { children: ReactNode }) {
+  useEffect(() => {
+    document.title = 'Workspace | TMS'
+  }, [])
+
   const [logoutError, setLogoutError] = useState("")
   const [returnError, setReturnError] = useState("")
   const [commandOpen, setCommandOpen] = useState(false)

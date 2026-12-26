@@ -57,11 +57,8 @@ export function useRotatingCatalogue() {
   const catalogQuery = useQuery({
     queryKey: ['public', 'products', 'curated'],
     queryFn: async (): Promise<ProductFamily[]> => {
-      const [first, second] = await Promise.all([
-        getPublicProducts({ page: 1, per_page: 48, sort: 'name' }),
-        getPublicProducts({ page: 2, per_page: 48, sort: 'name' }),
-      ])
-      return [...first.data, ...second.data]
+      const first = await getPublicProducts({ page: 1, per_page: 24, sort: 'name' })
+      return first.data
     },
     staleTime: 1000 * 60 * 5,
   })

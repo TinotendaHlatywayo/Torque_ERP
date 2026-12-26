@@ -3,7 +3,7 @@ import { PackageSearch } from 'lucide-react'
 import { safePublicImageUrl } from '@/lib/publicApi'
 import { cn } from '@/lib/utils'
 
-const DEFAULT_PHOTO = '/images/ai_images/brake-pad-set.jpg'
+const DEFAULT_PHOTO: string | null = null
 
 type ProductVisualProps = {
   src?: string | null

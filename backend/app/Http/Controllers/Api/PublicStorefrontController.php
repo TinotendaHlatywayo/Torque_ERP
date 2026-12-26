@@ -115,8 +115,8 @@ class PublicStorefrontController extends Controller
             }
         }
 
-        $customer = $this->customer($branch, $user, $data);
         $checkoutLines = [];
+        $saleBranch = $branch;
 
         foreach ($data['lines'] as $line) {
             $product = $this->visibleProduct($branch, (string) $line['product_slug']);
@@ -129,6 +129,7 @@ class PublicStorefrontController extends Controller
                 ]);
             }
 
+            $saleBranch = $product->branch_id === $branch->id ? $branch : ($product->branch ?? Branch::query()->find($product->branch_id) ?? $branch);
             $checkoutLines[] = [
                 'product_id' => $product->id,
                 'unit_id' => $product->base_unit_id,
@@ -136,8 +137,10 @@ class PublicStorefrontController extends Controller
             ];
         }
 
+        $customer = $this->customer($saleBranch, $user, $data);
+
         try {
-            $sale = $this->checkout->checkout($branch, $user, [
+            $sale = $this->checkout->checkout($saleBranch, $user, [
                 'customer_id' => $customer->id,
                 'fulfilment_type' => $data['fulfilment_type'] ?? 'collection',
                 'delivery_address' => $data['address'] ?? null,
@@ -261,13 +264,20 @@ class PublicStorefrontController extends Controller
 
     private function visibleProduct(Branch $branch, string $slug): Product
     {
-        $product = Product::query()->where('branch_id', $branch->id)->where('public_slug', $slug)
+        $branchIds = Branch::query()
+            ->where('platform_id', $branch->platform_id)
+            ->where('status', Branch::STATUS_ACTIVE)
+            ->pluck('id')
+            ->all() ?: [$branch->id];
+
+        $product = Product::query()->whereIn('branch_id', $branchIds)->where('public_slug', $slug)
             ->where('is_public', true)->where('is_active', true)
             ->where(function (Builder $query): void {
                 $query->whereNull('category_id')
                     ->orWhereHas('category', fn (Builder $category): Builder => $category->where('is_active', true));
             })
             ->with('stockLevel')
+            ->orderByRaw('CASE WHEN branch_id = ? THEN 0 ELSE 1 END', [$branch->id])
             ->firstOrFail();
 
         if (! $product->base_unit_id) {

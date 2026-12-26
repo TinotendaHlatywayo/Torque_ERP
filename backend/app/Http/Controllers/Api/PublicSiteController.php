@@ -23,6 +23,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
+use Illuminate\Support\Facades\Cache;
 
 class PublicSiteController extends Controller
 {
@@ -35,23 +36,29 @@ class PublicSiteController extends Controller
     public function site(): JsonResponse
     {
         $branch = $this->branch();
-        $featured = $branch
-            ? $this->visibleProducts($branch)->orderBy('products.name')->limit(4)->get()
-            : collect();
+        $cacheKey = 'public:site:v2:'.($branch?->id ?? 'none');
 
-        return response()->json([
-            'branch' => [
-                'name' => $branch?->name ?? config('app.name', 'Taziva Motor Spares'),
-                'code' => $branch?->code ?? 'TMS',
-                'timezone' => $branch?->timezone ?? 'Africa/Harare',
-                'currency_code' => $branch?->currency_code ?? 'USD',
-            ],
-            'categories' => $this->categories($branch),
-            'featured' => $featured->map(fn (Product $product): array => $this->productSummary($product))->values()->all(),
-            'reservation_minutes' => max(1, min((int) config('catalog.reservation_expiration_minutes', 15), 1440)),
-            'catalogue_ready' => $branch !== null,
-            'content' => $this->siteContent(),
-        ]);
+        $payload = Cache::remember($cacheKey, 300, function () use ($branch): array {
+            $featured = $branch
+                ? $this->visibleProducts($branch)->orderBy('products.name')->limit(4)->get()
+                : collect();
+
+            return [
+                'branch' => [
+                    'name' => $branch?->name ?? config('app.name', 'Taziva Motor Spares'),
+                    'code' => $branch?->code ?? 'TMS',
+                    'timezone' => $branch?->timezone ?? 'Africa/Harare',
+                    'currency_code' => $branch?->currency_code ?? 'USD',
+                ],
+                'categories' => $this->categories($branch),
+                'featured' => $featured->map(fn (Product $product): array => $this->productSummary($product))->values()->all(),
+                'reservation_minutes' => max(1, min((int) config('catalog.reservation_expiration_minutes', 15), 1440)),
+                'catalogue_ready' => $branch !== null,
+                'content' => $this->siteContent(),
+            ];
+        });
+
+        return response()->json($payload);
     }
 
     public function products(Request $request): JsonResponse
@@ -83,6 +90,12 @@ class PublicSiteController extends Controller
                 ],
                 'categories' => [],
             ]);
+        }
+
+        $cacheKey = 'public:products:v2:'.$branch->id.':'.md5(json_encode($data));
+        $cached = Cache::get($cacheKey);
+        if (is_array($cached)) {
+            return response()->json($cached)->header('Cache-Control', 'public, max-age=60');
         }
 
         $products = $this->visibleProducts($branch);
@@ -217,7 +230,7 @@ class PublicSiteController extends Controller
             ];
         }
 
-        return response()->json([
+        $payload = [
             'data' => $items,
             'meta' => [
                 'current_page' => $paginator->currentPage(),
@@ -227,7 +240,10 @@ class PublicSiteController extends Controller
                 'option_total' => $optionTotal,
             ],
             'categories' => $this->categories($branch),
-        ]);
+        ];
+        Cache::put($cacheKey, $payload, 120);
+
+        return response()->json($payload)->header('Cache-Control', 'public, max-age=60');
     }
 
     public function product(string $publicSlug): JsonResponse
@@ -237,14 +253,14 @@ class PublicSiteController extends Controller
             abort(404);
         }
 
-        $product = Product::query()->where('branch_id', $branch->id)->where('public_slug', $publicSlug)
+        $product = Product::query()->whereIn('branch_id', $this->storefrontBranches()->pluck('id')->all() ?: [$branch->id])->where('public_slug', $publicSlug)
             ->with([
                 'category:id,name,slug,is_active',
                 'publicImage',
                 'stockLevel',
                 'baseUnit:id,name',
                 'units' => fn ($query) => $query->where('is_active', true)->with('unit:id,name'),
-            ])->firstOrFail();
+            ])->orderByRaw('CASE WHEN branch_id = ? THEN 0 ELSE 1 END', [$branch->id])->firstOrFail();
         abort_unless($product->is_public && $product->public_description, 404);
         abort_unless($product->is_active, 410);
         abort_if($product->category && ! $product->category->is_active, 410);
@@ -453,25 +469,28 @@ class PublicSiteController extends Controller
             return response()->json(['vehicles' => []]);
         }
 
-        $productIds = $this->visibleProducts($branch)->pluck('products.id');
+        $cacheKey = 'public:vehicle-options:v2:'.$branch->id;
+        $vehicles = Cache::remember($cacheKey, 300, function () use ($branch): array {
+            $productIds = $this->visibleProducts($branch)->pluck('products.id');
 
-        $vehicles = ProductFitment::query()
-            ->where('branch_id', $branch->id)
-            ->whereIn('product_id', $productIds)
-            ->get(['make', 'model', 'year_from', 'year_to', 'engine'])
-            ->map(fn (ProductFitment $fitment): array => [
-                'make' => $fitment->make,
-                'model' => $fitment->model,
-                'year_from' => $fitment->year_from !== null ? (int) $fitment->year_from : null,
-                'year_to' => $fitment->year_to !== null ? (int) $fitment->year_to : null,
-                'engine' => $fitment->engine,
-            ])
-            ->unique(fn (array $item): string => implode('|', [$item['make'], $item['model'], $item['year_from'], $item['year_to'], $item['engine']]))
-            ->sortBy(fn (array $item): string => mb_strtolower($item['make'].'|'.$item['model'].'|'.($item['year_from'] ?? 0)))
-            ->values()
-            ->all();
+            return ProductFitment::query()
+                ->whereIn('branch_id', $this->storefrontBranches()->pluck('id')->all() ?: [$branch->id])
+                ->whereIn('product_id', $productIds)
+                ->get(['make', 'model', 'year_from', 'year_to', 'engine'])
+                ->map(fn (ProductFitment $fitment): array => [
+                    'make' => $fitment->make,
+                    'model' => $fitment->model,
+                    'year_from' => $fitment->year_from !== null ? (int) $fitment->year_from : null,
+                    'year_to' => $fitment->year_to !== null ? (int) $fitment->year_to : null,
+                    'engine' => $fitment->engine,
+                ])
+                ->unique(fn (array $item): string => implode('|', [$item['make'], $item['model'], $item['year_from'], $item['year_to'], $item['engine']]))
+                ->sortBy(fn (array $item): string => mb_strtolower($item['make'].'|'.$item['model'].'|'.($item['year_from'] ?? 0)))
+                ->values()
+                ->all();
+        });
 
-        return response()->json(['vehicles' => $vehicles]);
+        return response()->json(['vehicles' => $vehicles])->header('Cache-Control', 'public, max-age=120');
     }
 
     private function branch(): ?Branch
@@ -479,6 +498,20 @@ class PublicSiteController extends Controller
         return Branch::query()->where('slug', config('catalog.public_branch_slug'))
             ->where('status', Branch::STATUS_ACTIVE)->first()
             ?? Branch::query()->where('status', Branch::STATUS_ACTIVE)->orderBy('id')->first();
+    }
+
+    private function storefrontBranches(): \Illuminate\Support\Collection
+    {
+        $branch = $this->branch();
+        if (! $branch) {
+            return collect();
+        }
+
+        return Branch::query()
+            ->where('platform_id', $branch->platform_id)
+            ->where('status', Branch::STATUS_ACTIVE)
+            ->orderBy('id')
+            ->get();
     }
 
     /** @return array<int, array{name: string, slug: string}> */
@@ -491,20 +524,29 @@ class PublicSiteController extends Controller
 
     private function categories(?Branch $branch): array
     {
-        if (! $branch) {
+        $branchIds = $this->storefrontBranches()->pluck('id')->all();
+        if ($branchIds === []) {
             return [];
         }
 
-        return Category::query()->where('branch_id', $branch->id)->where('is_active', true)
-            ->whereHas('products', fn (Builder $builder): Builder => $builder->where('is_active', true)->where('is_public', true))
+        return Category::query()->whereIn('branch_id', $branchIds)->where('is_active', true)
+            ->whereHas('products', fn (Builder $builder): Builder => $builder
+                ->whereIn('branch_id', $branchIds)->where('is_active', true)->where('is_public', true))
             ->orderBy('name')->get(['name', 'slug'])
+            ->unique('slug')
             ->map(fn (Category $category): array => ['name' => $category->name, 'slug' => $category->slug])
+            ->values()
             ->all();
     }
 
     private function visibleProducts(Branch $branch): Builder
     {
-        return Product::query()->where('products.branch_id', $branch->id)
+        $branchIds = $this->storefrontBranches()->pluck('id')->all();
+        if ($branchIds === []) {
+            $branchIds = [$branch->id];
+        }
+
+        return Product::query()->whereIn('products.branch_id', $branchIds)
             ->where('products.is_active', true)->where('products.is_public', true)->where('products.is_listed', true)
             ->whereNotNull('products.public_slug')->whereNotNull('products.public_description')
             ->where(function (Builder $builder): void {
@@ -646,7 +688,7 @@ class PublicSiteController extends Controller
         }
 
         if (str_starts_with($imageUrl, '/') && ! str_starts_with($imageUrl, '//')) {
-            return url($imageUrl);
+            return $imageUrl;
         }
 
         return $imageUrl;

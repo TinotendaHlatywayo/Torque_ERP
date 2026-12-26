@@ -23,10 +23,17 @@ class SiteContent
     {
         $content ??= $this->content();
         $defaults = CmsSiteContent::imageDefaults();
+        $ids = [];
+        foreach (CmsSiteContent::mediaKeys() as $key) {
+            if (! empty($content[$key])) {
+                $ids[] = $content[$key];
+            }
+        }
+        $mediaById = $ids === [] ? collect() : CmsMedia::query()->whereIn('id', $ids)->get()->keyBy('id');
         $images = [];
 
         foreach (CmsSiteContent::mediaKeys() as $key) {
-            $media = isset($content[$key]) && $content[$key] ? CmsMedia::query()->find($content[$key]) : null;
+            $media = isset($content[$key]) && $content[$key] ? $mediaById->get($content[$key]) : null;
             $fallback = $defaults[$key];
             $images[$key] = [
                 'url' => $media ? $this->imageUrl($media) : url($fallback['url']),
