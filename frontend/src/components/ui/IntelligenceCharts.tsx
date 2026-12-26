@@ -12,7 +12,12 @@ const classLabels: Record<string, string> = {
   C: 'C - low contribution',
 }
 
+const MAX_VISIBLE_WARNINGS = 5
+
 function qualityNotice(quality: DataQuality, id: string) {
+  const visible = quality.warnings.slice(0, MAX_VISIBLE_WARNINGS)
+  const hidden = quality.warnings.length - visible.length
+
   return (
     <div
       id={id}
@@ -26,24 +31,34 @@ function qualityNotice(quality: DataQuality, id: string) {
       <p className="font-bold">Data quality: {quality.status}</p>
       {quality.warnings.length > 0 && (
         <ul className="mt-1 list-disc pl-5">
-          {quality.warnings.map((warning) => (
-            <li key={`${warning.section}-${warning.code}`}>
+          {visible.map((warning, index) => (
+            <li key={`${warning.section}-${warning.code}-${index}`}>
               {warning.section}: {warning.message}
             </li>
           ))}
+          {hidden > 0 && <li>and {hidden} more warnings</li>}
         </ul>
       )}
     </div>
   )
 }
 
-function bar(value: number, max: number, label: string) {
+function bar(value: number, max: number, label: string, tone: 'green' | 'signal' | 'ink' = 'green') {
   const percent = max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0
+  const fill = tone === 'signal' ? 'from-brand-signal to-amber-400' : tone === 'ink' ? 'from-brand-ink to-slate-500' : 'from-brand-green to-emerald-400'
   return (
-    <div role="img" aria-label={label} className="h-2 w-full overflow-hidden rounded bg-slate-200">
-      <div aria-hidden="true" className="h-2 rounded bg-slate-800" style={{ width: `${percent}%` }} />
+    <div role="img" aria-label={label} className="mt-1.5 h-2.5 w-full overflow-hidden rounded-full bg-muted">
+      <div aria-hidden="true" className={`h-2.5 rounded-full bg-gradient-to-r ${fill} transition-[width] duration-500`} style={{ width: `${percent}%` }} />
     </div>
   )
+}
+
+function money(minor: number, currency: string) {
+  const sign = minor < 0 ? '-' : ''
+  const value = Math.abs(minor) / 100
+  const formatted = value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const code = (currency || '').trim().toUpperCase()
+  return !code || code === 'USD' || code === '$' ? `${sign}$${formatted}` : `${sign}${code} ${formatted}`
 }
 
 export function IntelligenceCharts({ data }: { data: DashboardV2Data }) {
@@ -55,21 +70,72 @@ export function IntelligenceCharts({ data }: { data: DashboardV2Data }) {
   const maxSuggested = Math.max(0, ...(reorder?.suggestions.map((item) => item.suggested_order_units) ?? [0]))
   const maxBucketValue = Math.max(0, ...Object.values(ageing?.buckets ?? {}).map((bucket) => bucket.stock_value_minor))
   const maxAbcRevenue = Math.max(0, ...Object.values(abc?.summary ?? {}).map((group) => group.revenue_minor))
+  const cashSeries = forecast?.series ?? []
+  const maxCash = Math.max(1, ...cashSeries.map((p) => Math.abs(p.projected_cash_minor)))
 
   return (
     <section aria-labelledby="intelligence-heading" className="space-y-6">
-      <div>
-        <h2 id="intelligence-heading" className="text-2xl font-bold text-foreground">
-          Inventory intelligence and cash forecast
-        </h2>
-        <p className="mt-1 text-sm font-medium text-muted-foreground">
-          Shared branch metrics as of {data.as_of}. All values are in {data.currency_code} minor units unless stated.
-        </p>
-        {qualityNotice(data.data_quality, 'overall-data-quality')}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-brand-green">Insights</p>
+          <h2 id="intelligence-heading" className="mt-1 font-display text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
+            Inventory intelligence & cash forecast
+          </h2>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Shared branch metrics as of <span className="font-medium text-foreground">{data.as_of}</span>.
+          </p>
+        </div>
+        {data.data_quality.status === 'WARNING' ? (
+          <span className="inline-flex items-center rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 ring-1 ring-amber-200">Data quality warnings</span>
+        ) : (
+          <span className="inline-flex items-center rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-200">Data quality good</span>
+        )}
       </div>
 
+      {forecast && cashSeries.length > 0 ? (
+        <Card className="overflow-hidden border-border/70 shadow-sm">
+          <CardHeader className="border-b bg-muted/20">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <CardTitle className="text-lg font-bold text-foreground">Cash forecast</CardTitle>
+                <p className="text-sm text-muted-foreground">Projected cash over the next {forecast.horizon_days} days (starting {money(forecast.beginning_cash_minor, data.currency_code)}).</p>
+              </div>
+              <div className="text-right">
+                <p className="text-xs text-muted-foreground">Projected position</p>
+                <p className="text-2xl font-bold tracking-tight text-brand-green">{forecast.forecast_cash_position_minor != null ? money(forecast.forecast_cash_position_minor, data.currency_code) : '—'}</p>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent className="pt-6">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="rounded-xl bg-muted/30 p-3"><p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Avg daily in</p><p className="mt-1 text-lg font-bold text-foreground">{forecast.average_daily_inflow_minor != null ? money(forecast.average_daily_inflow_minor, data.currency_code) : '—'}</p></div>
+              <div className="rounded-xl bg-muted/30 p-3"><p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Avg daily out</p><p className="mt-1 text-lg font-bold text-foreground">{forecast.average_daily_outflow_minor != null ? money(forecast.average_daily_outflow_minor, data.currency_code) : '—'}</p></div>
+              <div className="rounded-xl bg-muted/30 p-3"><p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Known bills due</p><p className="mt-1 text-lg font-bold text-foreground">{money(forecast.known_bills_due_minor, data.currency_code)}</p></div>
+              <div className="rounded-xl bg-muted/30 p-3"><p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Cash target</p><p className="mt-1 text-lg font-bold text-foreground">{money(forecast.cash_target_minor, data.currency_code)}</p></div>
+            </div>
+            <div className="mt-6">
+              <div className="flex h-44 items-end gap-2 rounded-xl border border-border/60 bg-gradient-to-t from-muted/30 to-transparent p-4">
+                {cashSeries.map((point) => {
+                  const h = Math.max(6, (Math.abs(point.projected_cash_minor) / maxCash) * 100)
+                  const positive = point.projected_cash_minor >= 0
+                  return (
+                    <div key={point.day} className="group flex flex-1 flex-col items-center gap-2">
+                      <div className="relative flex w-full flex-1 items-end">
+                        <div className={`w-full rounded-t-md ${positive ? 'bg-brand-green/80 group-hover:bg-brand-green' : 'bg-brand-signal/80 group-hover:bg-brand-signal'} transition-colors`} style={{ height: `${h}%` }} title={`Day ${point.day}: ${money(point.projected_cash_minor, data.currency_code)}`} />
+                      </div>
+                      <span className="text-[10px] font-medium text-muted-foreground">D{point.day}</span>
+                    </div>
+                  )
+                })}
+              </div>
+              <p className="mt-3 text-xs text-muted-foreground">Each bar shows projected cash at day {cashSeries.length > 0 ? cashSeries.map((p) => p.day).join(', ') : ''}.</p>
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
+
       {reorder && (
-        <Card>
+        <Card className="overflow-hidden border-border/70 shadow-sm">
           <CardHeader>
             <CardTitle className="text-lg font-bold text-foreground">Reorder suggestions</CardTitle>
             <p className="text-sm font-medium text-muted-foreground">
@@ -104,7 +170,7 @@ export function IntelligenceCharts({ data }: { data: DashboardV2Data }) {
                         <td className="p-2">{item.reorder_point_units}</td>
                         <td className="p-2">
                           <span className="font-bold">{item.suggested_order_units} {item.unit_code}</span>
-                          {bar(item.suggested_order_units, maxSuggested, `Suggestion for ${item.sku}: ${item.suggested_order_units} units`)}
+                          {bar(item.suggested_order_units, maxSuggested, `Suggestion for ${item.sku}: ${item.suggested_order_units} units`, 'signal')}
                         </td>
                         <td className="p-2">{item.urgency === 'reorder_now' ? 'Reorder now' : 'Plan reorder'}</td>
                       </tr>
@@ -119,7 +185,7 @@ export function IntelligenceCharts({ data }: { data: DashboardV2Data }) {
       )}
 
       {ageing && (
-        <Card>
+        <Card className="overflow-hidden border-border/70 shadow-sm">
           <CardHeader>
             <CardTitle className="text-lg font-bold text-foreground">Stock ageing and dead stock</CardTitle>
             <p className="text-sm font-medium text-muted-foreground">
@@ -145,8 +211,8 @@ export function IntelligenceCharts({ data }: { data: DashboardV2Data }) {
                       <th scope="row" className="p-2 text-left">{classLabels[key] ?? key}</th>
                       <td className="p-2">{bucket.product_count}</td>
                       <td className="p-2">
-                        <span className="font-bold">{bucket.stock_value_minor}</span>
-                        {bar(bucket.stock_value_minor, maxBucketValue, `${classLabels[key] ?? key}: ${bucket.stock_value_minor} minor units`)}
+                        <span className="font-bold">{money(bucket.stock_value_minor, data.currency_code)}</span>
+                        {bar(bucket.stock_value_minor, maxBucketValue, `${classLabels[key] ?? key}: ${money(bucket.stock_value_minor, data.currency_code)}`, 'green')}
                       </td>
                     </tr>
                   ))}
@@ -185,7 +251,7 @@ export function IntelligenceCharts({ data }: { data: DashboardV2Data }) {
       )}
 
       {abc && (
-        <Card>
+        <Card className="overflow-hidden border-border/70 shadow-sm">
           <CardHeader>
             <CardTitle className="text-lg font-bold text-foreground">ABC analysis</CardTitle>
             <p className="text-sm font-medium text-muted-foreground">

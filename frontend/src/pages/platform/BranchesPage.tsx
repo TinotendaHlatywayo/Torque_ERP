@@ -162,6 +162,18 @@ export default function BranchesPage() {
     onError: (err: unknown) => setError(apiErrorMessage(err, "Could not seed demo data for that branch.")),
   })
 
+  const wipeDemoMutation = useMutation({
+    mutationFn: ({ branchId }: { branchId: string; branchName: string }) => api.post(`/api/branches/${branchId}/demo/wipe`),
+    onSuccess: (response, variables) => {
+      setError("")
+      setNotice(response.data.message || `Demo data wiped for ${variables.branchName}.`)
+      refresh()
+    },
+    onError: (err: unknown) => setError(apiErrorMessage(err, "Could not wipe demo data for that branch.")),
+  })
+
+  const demoDataPending = seedDemoMutation.isPending || wipeDemoMutation.isPending
+
   const branches = useMemo(() => branchesQuery.data ?? [], [branchesQuery.data])
   const report = reportQuery.data
   const financeByBranch = useMemo(() => {
@@ -192,7 +204,7 @@ export default function BranchesPage() {
 
   if (meQuery.isLoading || branchesQuery.isLoading) {
     return (
-      <div className="min-h-screen bg-background p-8">
+      <div className="min-h-screen bg-background p-5">
         <LoadingState text="Loading platform console..." />
       </div>
     )
@@ -200,7 +212,7 @@ export default function BranchesPage() {
 
   if (branchesQuery.isError) {
     return (
-      <div className="min-h-screen bg-background p-8">
+      <div className="min-h-screen bg-background p-5">
         <ErrorState
           description={apiErrorMessage(branchesQuery.error, "Could not load branches.")}
           retry={() => void branchesQuery.refetch()}
@@ -227,7 +239,7 @@ export default function BranchesPage() {
   }
 
   return (
-    <div className="min-h-screen bg-background p-4 md:p-8">
+    <div className="min-h-screen bg-background p-3 md:p-5">
       <div className="mx-auto max-w-7xl space-y-6">
         <div className="animate-fade-up flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="space-y-2">
@@ -545,14 +557,29 @@ export default function BranchesPage() {
                                   <Button size="sm" variant="ghost" disabled={statusMutation.isPending} onClick={() => runStatusAction(branch, "archive")}>Archive</Button>
                                 )}
                                 {canManageDemoData && branch.status === "active" && (
-                                  <Button
-                                    size="sm"
-                                    variant="outline"
-                                    disabled={seedDemoMutation.isPending}
-                                    onClick={() => seedDemoMutation.mutate({ branchId: branch.id, branchName: branch.name })}
-                                  >
-                                    Seed demo data
-                                  </Button>
+                                  branch.demo_seeded ? (
+                                    <Button
+                                      size="sm"
+                                      variant="destructive"
+                                      disabled={demoDataPending}
+                                      onClick={() => {
+                                        if (window.confirm(`Wipe all demo data for ${branch.name}?`)) {
+                                          wipeDemoMutation.mutate({ branchId: branch.id, branchName: branch.name })
+                                        }
+                                      }}
+                                    >
+                                      Wipe demo data
+                                    </Button>
+                                  ) : (
+                                    <Button
+                                      size="sm"
+                                      className="bg-brand-green-deep text-white hover:bg-brand-green-deep/90"
+                                      disabled={demoDataPending}
+                                      onClick={() => seedDemoMutation.mutate({ branchId: branch.id, branchName: branch.name })}
+                                    >
+                                      Seed demo data
+                                    </Button>
+                                  )
                                 )}
                                 {isAdmin && branch.status === "active" && (
                                   <Button

@@ -4,7 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
-use App\Support\Roles;
+use App\Support\RoleCatalogue;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -21,7 +21,6 @@ class MeController extends Controller
             ->get()
             ->filter(fn ($membership) => $membership->branch !== null);
 
-        $roleLabels = Roles::labels();
         $impersonatorId = $request->hasSession() ? $request->session()->get('platform.impersonator_id') : null;
         $impersonatedBranchId = $request->hasSession() ? $request->session()->get('platform.impersonated_branch_id') : null;
         $isImpersonating = $impersonatorId !== null && (string) $impersonatorId !== (string) $user->id;
@@ -53,7 +52,7 @@ class MeController extends Controller
                 'name' => $membership->branch->name,
                 'code' => $membership->branch->code,
                 'role' => $membership->role,
-                'role_label' => $roleLabels[$membership->role] ?? $membership->role,
+                'role_label' => RoleCatalogue::label($membership->branch_id, $membership->role),
                 'permissions' => $membership->effectivePermissions(),
             ])->values(),
             'platform_permissions' => $user->platformPermissions(),

@@ -32,8 +32,8 @@ class DemoDataSeedingTest extends TestCase
 
         $this->assertSame('TMS Mutare Main Branch', $mutare->name);
         $this->assertSame('TMS Gweru Main Branch', $gweru->name);
-        $this->assertSame(5, Product::where('branch_id', $branch->id)->count());
-        $this->assertSame(5, StockLevel::where('branch_id', $branch->id)->count());
+        $this->assertSame(36, Product::where('branch_id', $branch->id)->count());
+        $this->assertSame(36, StockLevel::where('branch_id', $branch->id)->count());
         $this->assertSame(0, Product::where('branch_id', $mutare->id)->count());
         $this->assertSame(0, StockLevel::where('branch_id', $mutare->id)->count());
 
@@ -44,7 +44,7 @@ class DemoDataSeedingTest extends TestCase
 
         $this->getJson('/api/public/products/oil-filter')->assertOk()
             ->assertJsonPath('product.slug', 'oil-filter')
-            ->assertJsonPath('product.image_url', url('/images/products/oil-filter.jpg'))
+            ->assertJsonPath('product.image_url', url('/images/products/oil-filter.webp'))
             ->assertJsonPath('can_reserve', true);
 
         $this->postJson('/login', ['email' => 'admin@example.test', 'password' => 'secret123'])->assertNoContent();

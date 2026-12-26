@@ -117,7 +117,7 @@ final class SyncOperationProcessor
             'sale_id' => ['required', 'string'],
             'payment_account_id' => ['required', 'string'],
             'amount_minor' => ['required', 'integer', 'min:1'],
-            'method' => ['required', 'string', 'in:cash,card,bank_transfer,mobile_money,other'],
+            'method' => ['required', 'string', PaymentMethods::rule($branch->id)],
             'currency_code' => ['required', 'string', 'size:3'],
             'reference' => ['nullable', 'string', 'max:120'],
         ]);

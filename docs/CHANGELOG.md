@@ -70,7 +70,7 @@
 ### Changed
 - Catalogue permissions reuse `branch.inventory.view` and `branch.inventory.manage`
 - Branch route bindings now use scoped model binding for catalogue resources
-- Local seeded administrator defaults are now `admin@tms.com` / `admin123` (override in non-local environments)
+- Local seeded administrator defaults are now `radmin@tms.co.zw` / `admin123` (override in non-local environments)
 
 ## [Unreleased]
 ### Added

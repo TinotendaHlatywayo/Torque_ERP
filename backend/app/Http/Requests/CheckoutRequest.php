@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Support\PaymentMethods;
 use Illuminate\Foundation\Http\FormRequest;
 
 class CheckoutRequest extends FormRequest
@@ -26,7 +27,7 @@ class CheckoutRequest extends FormRequest
             'lines.*.floor_price_minor' => ['nullable', 'integer', 'min:0'],
             'lines.*.tax_rate_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'payments' => ['sometimes', 'array'],
-            'payments.*.method' => ['required', 'string', 'in:cash,card,bank_transfer,mobile_money,other'],
+            'payments.*.method' => ['required', 'string', PaymentMethods::rule($this->route('branch')?->id)],
             'payments.*.amount_minor' => ['required', 'integer', 'min:1'],
             'payments.*.currency_code' => ['required', 'string', 'size:3'],
             'payments.*.reference' => ['nullable', 'string', 'max:120'],

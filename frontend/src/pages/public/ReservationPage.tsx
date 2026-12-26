@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { apiErrorMessage } from "@/lib/apiErrors"
+import { formatStorefrontMoney } from "@/lib/storefront"
 import { createReservation, startReservation, validationFieldErrors, type CreateReservationPayload } from "@/lib/publicApi"
 import { cn } from "@/lib/utils"
 
@@ -191,7 +192,7 @@ export default function ReservationPage() {
               <p className="text-xs font-bold uppercase tracking-[0.18em] text-brand-ink/70">Your selection</p>
               <div className="mt-3 flex flex-wrap items-baseline justify-between gap-3">
                 <h2 className="text-xl font-extrabold text-brand-ink">{startQuery.data.product.name}</h2>
-                <p className="text-lg font-black text-brand-green-deep">{startQuery.data.product.price}</p>
+                <p className="text-lg font-black text-brand-green-deep">{formatStorefrontMoney(startQuery.data.product.price_value, startQuery.data.product.currency_code)}</p>
               </div>
             </div>
 

@@ -83,9 +83,9 @@ class LoginRoutingTest extends TestCase
         $this->seed(DatabaseSeeder::class);
 
         $credentials = [
-            ['admin@rusape.tms.local', 'Rusape2026!', 'TMS-01'],
-            ['admin@mutare.tms.local', 'Mutare2026!', 'TMS-02'],
-            ['admin@gweru.tms.local', 'Gweru2026!', 'TMS-03'],
+            ['radmin@tms.co.zw', 'admin123', 'TMS-01'],
+            ['madmin@tms.co.zw', 'Mutare2026!', 'TMS-02'],
+            ['gadmin@tms.co.zw', 'Gweru2026!', 'TMS-03'],
         ];
 
         foreach ($credentials as [$email, $password, $code]) {

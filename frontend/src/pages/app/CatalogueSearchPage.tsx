@@ -63,11 +63,14 @@ const matchTypeLabel: Record<MatchType, string> = {
 }
 
 function formatMinor(minor: number, currency: string): string {
-  try {
-    return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(minor / 100)
-  } catch {
-    return `${(minor / 100).toFixed(2)} ${currency}`
+  const sign = minor < 0 ? '-' : ''
+  const value = Math.abs(minor) / 100
+  const formatted = value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const code = (currency || '').trim().toUpperCase()
+  if (!code || code === 'USD' || code === '$') {
+    return `${sign}$${formatted}`
   }
+  return `${sign}${code} ${formatted}`
 }
 
 export default function CatalogueSearchPage() {

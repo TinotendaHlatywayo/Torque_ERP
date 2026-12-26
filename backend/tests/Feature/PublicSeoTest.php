@@ -219,7 +219,7 @@ class PublicSeoTest extends TestCase
         $spa = file_get_contents(resource_path('../../frontend/index.html'));
         $this->assertStringNotContainsString('<meta name="robots" content="noindex, nofollow" />', $spa);
         $this->assertStringContainsString('<title>Taziva Motor Spares |', $spa);
-        $spaHome = file_get_contents(resource_path('../../frontend/public/TMS_Homepage.html'));
+        $spaHome = file_get_contents(resource_path('../../frontend/public/website/TMS_Homepage.html'));
         $this->assertStringContainsString('<meta name="robots" content="noindex, nofollow">', $spaHome);
     }
 

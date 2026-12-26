@@ -18,6 +18,8 @@ export type PlatformBranch = {
   suspension_reason: string | null
   registration_notes: string | null
   archived_at: string | null
+  demo_seeded?: boolean
+  demo_seeded_at?: string | null
   created_at: string | null
 }
 

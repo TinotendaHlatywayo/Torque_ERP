@@ -9,8 +9,11 @@ export type PosProductOption = {
   id: string
   sku: string
   name: string
+  barcode?: string | null
   currency_code: string
   units: PosUnitOption[]
+  stockOnHand?: string
+  isLowStock?: boolean
 }
 
 export type CartLineInput = {
@@ -61,7 +64,7 @@ export function calculateCart(lines: CartLineInput[], products: PosProductOption
 
   for (const line of lines) {
     const product = products.find((item) => item.id === line.productId)
-    const unit = product?.units.find((item) => item.id === line.unitId)
+    const unit = product?.units.find((item) => item.id === line.unitId) ?? product?.units[0]
     const unitPriceMinor = unit?.priceMinor ?? 0
     const quantity = Number(line.quantity || 0)
 

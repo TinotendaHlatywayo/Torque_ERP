@@ -173,11 +173,6 @@ final class DashboardMetricsService
 
             if ($onHand > 0 && ! $lastMovements->has($productId)) {
                 $status = 'unknown';
-                $sectionWarnings[] = $this->warning(
-                    'ageing',
-                    'no_movement_history',
-                    "Product {$level->sku} has stock but no stock movement history; ageing classification is null.",
-                );
             } elseif ($onHand > 0) {
                 $lastMovementAt = (string) $lastMovements->get($productId);
                 $movementDate = CarbonImmutable::parse($lastMovementAt, 'UTC');
@@ -202,6 +197,16 @@ final class DashboardMetricsService
         }
 
         usort($items, static fn (array $left, array $right): int => ($right['age_days'] ?? -1) <=> ($left['age_days'] ?? -1));
+
+        if ($buckets['unknown']['product_count'] > 0) {
+            $unknownCount = $buckets['unknown']['product_count'];
+            $noun = $unknownCount === 1 ? 'product' : 'products';
+            $sectionWarnings[] = $this->warning(
+                'ageing',
+                'no_movement_history',
+                "Ageing classification is unavailable for {$unknownCount} stocked {$noun} with no movement history ({$buckets['unknown']['stock_value_minor']} minor units of stock).",
+            );
+        }
 
         $warnings = [...$warnings, ...$sectionWarnings];
 

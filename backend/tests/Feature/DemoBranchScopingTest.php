@@ -53,7 +53,7 @@ class DemoBranchScopingTest extends TestCase
 
         $mutare = Branch::where('code', 'TMS-02')->firstOrFail();
 
-        $this->assertSame(5, Product::where('branch_id', $branch->id)->count());
+        $this->assertSame(36, Product::where('branch_id', $branch->id)->count());
         $this->assertSame(0, Product::where('branch_id', $mutare->id)->count());
         $this->assertNotNull(Branch::where('code', 'DEMO-DST-TMS-01')->first());
         $this->assertNull(Branch::where('code', 'DEMO-DST-TMS-02')->first());

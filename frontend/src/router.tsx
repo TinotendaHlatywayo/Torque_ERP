@@ -1,24 +1,30 @@
-import { Suspense, lazy, type ReactNode } from "react"
-import { createBrowserRouter, Navigate } from "react-router-dom"
-import HomePage from "./pages/public/HomePage"
-import ShopPage from "./pages/public/ShopPage"
-import ProductPage from "./pages/public/ProductPage"
-import AboutPage from "./pages/public/AboutPage"
-import ServicesPage from "./pages/public/ServicesPage"
-import ContactPage from "./pages/public/ContactPage"
-import ReservationPage from "./pages/public/ReservationPage"
-import ReservationStatusPage from "./pages/public/ReservationStatusPage"
-import CmsPage from "./pages/public/CmsPage"
-import NotFoundPage from "./pages/public/NotFoundPage"
-import CartPage from "./pages/public/CartPage"
-import AccountPage from "./pages/public/AccountPage"
+import { Suspense, lazy, useEffect, type ReactNode } from "react"
+import { createBrowserRouter, Navigate, Outlet, useParams } from "react-router-dom"
 import LoginPage from "./pages/auth/LoginPage"
 import SignUpPage from "./pages/auth/SignUpPage"
 import PlatformLandingPage from "./pages/platform/LandingPage"
 import { ProtectedRoute } from "./components/layout/ProtectedRoute"
+import { PlatformShell } from "./components/layout/PlatformShell"
+import { CartDrawerHost } from "./components/public/CartDrawer"
+import { openCartDrawer } from "./lib/cartDrawer"
 import { LoadingState } from "./components/feedback/StateComponents"
 
+const HomePage = lazy(() => import("./pages/public/HomePage"))
+const ShopPage = lazy(() => import("./pages/public/ShopPage"))
+const ProductPage = lazy(() => import("./pages/public/ProductPage"))
+const AboutPage = lazy(() => import("./pages/public/AboutPage"))
+const ServicesPage = lazy(() => import("./pages/public/ServicesPage"))
+const InsurancePage = lazy(() => import("./pages/public/InsurancePage"))
+const InsuranceProductPage = lazy(() => import("./pages/public/InsuranceProductPage"))
+const ContactPage = lazy(() => import("./pages/public/ContactPage"))
+const ReservationPage = lazy(() => import("./pages/public/ReservationPage"))
+const ReservationStatusPage = lazy(() => import("./pages/public/ReservationStatusPage"))
+const CmsPage = lazy(() => import("./pages/public/CmsPage"))
+const NotFoundPage = lazy(() => import("./pages/public/NotFoundPage"))
+const AccountPage = lazy(() => import("./pages/public/AccountPage"))
+
 const DashboardPage = lazy(() => import("./pages/app/DashboardPage"))
+const AnalyticsPage = lazy(() => import("./pages/app/AnalyticsPage"))
 const InventoryIntelligencePage = lazy(() => import("./pages/app/InventoryIntelligencePage"))
 const ProductsPage = lazy(() => import("./pages/app/ProductsPage"))
 const CustomersPage = lazy(() => import("./pages/app/CustomersPage"))
@@ -40,8 +46,32 @@ const LoyaltyPage = lazy(() => import("./pages/app/LoyaltyPage"))
 const AssetsPage = lazy(() => import("./pages/app/AssetsPage"))
 const AuditLogPage = lazy(() => import("./pages/app/AuditLogPage"))
 const PlatformAuditLogPage = lazy(() => import("./pages/platform/AuditLogPage"))
+const PlatformAnalyticsPage = lazy(() => import("./pages/platform/AnalyticsPage"))
 const PlatformBranchesPage = lazy(() => import("./pages/platform/BranchesPage"))
 const ContentPage = lazy(() => import("./pages/platform/ContentPage"))
+const DocsPage = lazy(() => import("./pages/help/DocsPage"))
+
+function AppFrame() {
+  return (
+    <>
+      <Outlet />
+      <CartDrawerHost />
+    </>
+  )
+}
+
+function CategoryRedirect() {
+  const { categorySlug } = useParams()
+  return <Navigate to={categorySlug ? `/shop/category/${categorySlug}` : "/shop"} replace />
+}
+
+function CartRedirect() {
+  useEffect(() => {
+    openCartDrawer()
+  }, [])
+
+  return <Navigate to="/" replace />
+}
 
 function routeLoading() {
   return <LoadingState text="Loading page..." />
@@ -57,60 +87,71 @@ function protectedPage(node: ReactNode, options?: { platformOnly?: boolean; plat
 
 export const router = createBrowserRouter([
   {
+    element: <AppFrame />,
+    children: [
+  {
     path: "/",
-    element: <HomePage />,
+    element: withSuspense(<HomePage />),
   },
   {
     path: "/about",
-    element: <AboutPage />,
+    element: withSuspense(<AboutPage />),
   },
   {
     path: "/services",
-    element: <ServicesPage />,
+    element: withSuspense(<ServicesPage />),
+  },
+  {
+    path: "/insurance",
+    element: withSuspense(<InsurancePage />),
+  },
+  {
+    path: "/insurance/:slug",
+    element: withSuspense(<InsuranceProductPage />),
   },
   {
     path: "/contact",
-    element: <ContactPage />,
+    element: withSuspense(<ContactPage />),
   },
   {
     path: "/products",
-    element: <ShopPage />,
+    element: <Navigate to="/shop" replace />,
   },
   {
     path: "/products/category/:categorySlug",
-    element: <ShopPage />,
+    element: <CategoryRedirect />,
   },
   {
     path: "/shop",
-    element: <ShopPage />,
+    element: withSuspense(<ShopPage />),
   },
   {
     path: "/shop/category/:categorySlug",
-    element: <ShopPage />,
+    element: withSuspense(<ShopPage />),
   },
   {
     path: "/shop/:slug",
-    element: <ProductPage />,
+    element: withSuspense(<ProductPage />),
   },
   {
     path: "/reserve/:slug",
-    element: <ReservationPage />,
+    element: withSuspense(<ReservationPage />),
   },
   {
     path: "/reservation/:token",
-    element: <ReservationStatusPage />,
+    element: withSuspense(<ReservationStatusPage />),
   },
   {
     path: "/pages/:slug",
-    element: <CmsPage />,
+    element: withSuspense(<CmsPage />),
   },
   {
     path: "/cart",
-    element: <CartPage />,
+    element: <CartRedirect />,
   },
   {
     path: "/account",
-    element: <AccountPage />,
+    element: withSuspense(<AccountPage />),
   },
   {
     path: "/login",
@@ -121,8 +162,32 @@ export const router = createBrowserRouter([
     element: <SignUpPage />,
   },
   {
+    path: "/help",
+    element: <Navigate to="/docs" replace />,
+  },
+  {
+    path: "/docs",
+    element: withSuspense(<DocsPage />),
+  },
+  {
+    path: "/docs/search",
+    element: withSuspense(<DocsPage />),
+  },
+  {
+    path: "/docs/category/:category",
+    element: withSuspense(<DocsPage />),
+  },
+  {
+    path: "/docs/:category/:slug",
+    element: withSuspense(<DocsPage />),
+  },
+  {
     path: "/app",
     element: protectedPage(<DashboardPage />),
+  },
+  {
+    path: "/app/analytics",
+    element: protectedPage(<AnalyticsPage />),
   },
   {
     path: "/app/inventory-intelligence",
@@ -209,24 +274,35 @@ export const router = createBrowserRouter([
     element: <Navigate to="/app" replace />,
   },
   {
-    path: "/platform",
-    element: protectedPage(<PlatformLandingPage />, { platformOnly: true }),
-  },
-  {
-    path: "/platform/branches",
-    element: protectedPage(<PlatformBranchesPage />, { platformPermission: "platform.branches.view" }),
-  },
-  {
-    path: "/platform/content",
-    element: protectedPage(<ContentPage />, { platformPermission: "platform.content.manage" }),
-  },
-  {
-    path: "/platform/audit",
-    element: protectedPage(<PlatformAuditLogPage />, { platformPermission: "platform.audit.view" }),
+    element: <PlatformShell />,
+    children: [
+      {
+        path: "/platform",
+        element: protectedPage(<PlatformLandingPage />, { platformOnly: true }),
+      },
+      {
+        path: "/platform/analytics",
+        element: protectedPage(<PlatformAnalyticsPage />, { platformPermission: "platform.reports.view" }),
+      },
+      {
+        path: "/platform/branches",
+        element: protectedPage(<PlatformBranchesPage />, { platformPermission: "platform.branches.view" }),
+      },
+      {
+        path: "/platform/content",
+        element: protectedPage(<ContentPage />, { platformPermission: "platform.content.manage" }),
+      },
+      {
+        path: "/platform/audit",
+        element: protectedPage(<PlatformAuditLogPage />, { platformPermission: "platform.audit.view" }),
+      },
+    ],
   },
   {
     path: "*",
-    element: <NotFoundPage />,
+    element: withSuspense(<NotFoundPage />),
+  },
+    ],
   },
 ], {
   future: {

@@ -37,7 +37,7 @@ class DatabaseSeeder extends Seeder
             ['email' => $email],
             [
                 'name' => 'System Administrator',
-                'password' => Hash::make($password ?: 'admin123'),
+                'password' => Hash::make($password ?: 'sadmin123'),
                 'is_active' => true,
                 'is_platform_admin' => true,
             ]

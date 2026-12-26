@@ -54,6 +54,40 @@ class PublicSiteApiTest extends TestCase
         $this->product = $this->product('Air Filter', 'air-filter');
     }
 
+    public function test_branches_endpoint_lists_active_branches_of_the_storefront_platform(): void
+    {
+        $second = Branch::create([
+            'platform_id' => $this->branch->platform_id,
+            'name' => 'Mutare Branch',
+            'code' => 'MUT',
+            'slug' => 'mutare-'.uniqid(),
+            'status' => Branch::STATUS_ACTIVE,
+            'timezone' => 'Africa/Harare',
+            'currency_code' => 'USD',
+        ]);
+        Branch::create([
+            'platform_id' => $this->branch->platform_id,
+            'name' => 'Closed Branch',
+            'code' => 'CLS',
+            'slug' => 'closed-'.uniqid(),
+            'status' => Branch::STATUS_SUSPENDED,
+            'timezone' => 'Africa/Harare',
+            'currency_code' => 'USD',
+        ]);
+
+        $response = $this->getJson('/api/public/branches')->assertOk()
+            ->assertJsonPath('default_branch_id', $this->branch->id);
+
+        $names = collect($response->json('branches'))->pluck('name')->all();
+        $this->assertContains('Rusape Branch', $names);
+        $this->assertContains('Mutare Branch', $names);
+        $this->assertNotContains('Closed Branch', $names);
+
+        $storefront = collect($response->json('branches'))->firstWhere('id', $this->branch->id);
+        $this->assertTrue($storefront['is_storefront']);
+        $this->assertFalse(collect($response->json('branches'))->firstWhere('id', $second->id)['is_storefront']);
+    }
+
     public function test_site_summary_returns_branch_categories_and_featured_public_products(): void
     {
         $this->product('Oil Filter', 'oil-filter');
@@ -73,7 +107,7 @@ class PublicSiteApiTest extends TestCase
             ->assertJsonPath('reservation_minutes', 15);
         $this->assertCount(4, $response->json('featured'));
         $this->assertSame(
-            ['id', 'name', 'slug', 'category_name', 'category_slug', 'short_description', 'price', 'price_value', 'currency_code', 'image_url', 'image_alt', 'can_reserve'],
+            ['id', 'name', 'slug', 'category_name', 'category_slug', 'short_description', 'price', 'price_value', 'currency_code', 'image_url', 'image_alt', 'can_reserve', 'specs', 'low_stock', 'low_stock_quantity'],
             array_keys($response->json('featured.0')),
         );
         $this->assertStringNotContainsString('Internal Only', $response->getContent());
@@ -118,12 +152,13 @@ class PublicSiteApiTest extends TestCase
             ->assertJsonPath('meta.total', 2);
         $this->assertSame('Air Filter', $response->json('data.0.name'));
         $this->assertSame(
-            ['id', 'name', 'slug', 'category_name', 'category_slug', 'short_description', 'price', 'price_value', 'currency_code', 'image_url', 'image_alt', 'can_reserve'],
+            ['id', 'name', 'slug', 'category_name', 'category_slug', 'short_description', 'price', 'price_value', 'currency_code', 'image_url', 'image_alt', 'can_reserve', 'specs', 'low_stock', 'low_stock_quantity', 'family_key', 'family_name', 'variant_count', 'from_price', 'from_price_value', 'highlight_slug', 'variants'],
             array_keys($response->json('data.0')),
         );
         $this->assertSame('12.50', $response->json('data.0.price'));
         $this->assertSame(1250, $response->json('data.0.price_value'));
         $this->assertTrue($response->json('data.0.can_reserve'));
+        $this->assertContains('Filters', $response->json('data.0.specs'));
         $this->assertStringNotContainsString('PRIVATE INTERNAL DESCRIPTION', $response->getContent());
         $this->assertStringNotContainsString('quantity_on_hand', $response->getContent());
         $this->assertStringNotContainsString('selling_price_minor', $response->getContent());
@@ -135,6 +170,56 @@ class PublicSiteApiTest extends TestCase
             ->assertJsonValidationErrors('q');
         $this->getJson('/api/public/products?page=0')->assertUnprocessable()->assertJsonValidationErrors('page');
         $this->getJson('/api/public/products?per_page=99')->assertUnprocessable()->assertJsonValidationErrors('per_page');
+    }
+
+    public function test_catalogue_groups_variants_into_one_family(): void
+    {
+        $this->product('Air Filter', 'air-filter-standard', ['family_name' => 'Air Filter', 'family_slug' => 'air-filter', 'selling_price_minor' => 1450, 'sku' => 'AF-115']);
+        $this->product('Air Filter - Compact', 'air-filter-compact', ['family_name' => 'Air Filter', 'family_slug' => 'air-filter', 'selling_price_minor' => 1300, 'sku' => 'AF-201']);
+        $this->product('Air Filter - Diesel', 'air-filter-diesel', ['family_name' => 'Air Filter', 'family_slug' => 'air-filter', 'selling_price_minor' => 1750, 'sku' => 'AF-202']);
+        $this->product('Spark Plug', 'spark-plug', ['selling_price_minor' => 600]);
+
+        $response = $this->getJson('/api/public/products?per_page=24')->assertOk();
+
+        $this->assertSame(3, $response->json('meta.total'));
+        $air = collect($response->json('data'))->firstWhere('family_key', 'air-filter');
+        $this->assertNotNull($air);
+        $this->assertSame('Air Filter', $air['family_name']);
+        $this->assertSame(3, $air['variant_count']);
+        $this->assertSame(1300, $air['from_price_value']);
+        $this->assertCount(3, $air['variants']);
+        $this->assertSame('in_stock', $air['variants'][0]['stock_status']);
+    }
+
+    public function test_catalogue_search_by_ref_returns_family_and_highlights_variant(): void
+    {
+        $this->product('Air Filter', 'air-filter-standard', ['family_name' => 'Air Filter', 'family_slug' => 'air-filter', 'sku' => 'AF-115']);
+        $this->product('Air Filter - Compact', 'air-filter-compact', ['family_name' => 'Air Filter', 'family_slug' => 'air-filter', 'sku' => 'AF-201']);
+
+        $response = $this->getJson('/api/public/products?q=AF-201')->assertOk();
+
+        $this->assertSame(1, $response->json('meta.total'));
+        $this->assertSame('air-filter', $response->json('data.0.family_key'));
+        $this->assertSame('air-filter-compact', $response->json('data.0.highlight_slug'));
+    }
+
+    public function test_catalogue_flags_low_stock_without_exposing_quantity_on_hand(): void
+    {
+        config(['catalog.low_stock_threshold' => 3]);
+        $this->product('Low Stock Filter', 'low-stock-filter', [], null, null, '2');
+        $this->product('Healthy Filter', 'healthy-filter', [], null, null, '9');
+        $this->product('Out Of Stock Filter', 'out-of-stock-filter', [], null, null, '0');
+
+        $response = $this->getJson('/api/public/products?per_page=24')->assertOk();
+        $products = collect($response->json('data'))->keyBy('slug');
+
+        $this->assertTrue($products->get('low-stock-filter')['low_stock']);
+        $this->assertSame(2, $products->get('low-stock-filter')['low_stock_quantity']);
+        $this->assertFalse($products->get('healthy-filter')['low_stock']);
+        $this->assertNull($products->get('healthy-filter')['low_stock_quantity']);
+        $this->assertFalse($products->get('out-of-stock-filter')['low_stock']);
+        $this->assertNull($products->get('out-of-stock-filter')['low_stock_quantity']);
+        $this->assertStringNotContainsString('quantity_on_hand', $response->getContent());
     }
 
     public function test_product_detail_returns_public_description_and_gone_or_not_found_for_hidden_products(): void
@@ -233,7 +318,7 @@ class PublicSiteApiTest extends TestCase
         $response->assertHeader('Cache-Control', 'no-store, private')
             ->assertHeader('Referrer-Policy', 'no-referrer');
         $this->assertTrue(Str::isUuid($response->json('idempotency_key')));
-        $this->assertSame(['slug', 'name', 'price', 'currency_code', 'can_reserve'], array_keys($response->json('product')));
+        $this->assertSame(['slug', 'name', 'price', 'price_value', 'currency_code', 'can_reserve'], array_keys($response->json('product')));
         $response->assertJsonPath('product.price', '12.50')
             ->assertJsonPath('product.can_reserve', true);
         $this->assertStringNotContainsString('quantity_on_hand', $response->getContent());

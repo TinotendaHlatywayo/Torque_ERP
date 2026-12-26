@@ -45,7 +45,7 @@ SEED_ADMIN_EMAIL=you@example.com
 SEED_ADMIN_PASSWORD=<strong-password>
 php artisan db:seed
 ```
-In production `SEED_ADMIN_PASSWORD` is required. Local development defaults to `admin@tms.com` / `admin123`; never reuse these credentials outside local development. The login page no longer pre-fills credentials.
+In production `SEED_ADMIN_PASSWORD` is required. Local development defaults to `radmin@tms.co.zw` / `admin123`; never reuse these credentials outside local development. The login page no longer pre-fills credentials.
 
 ## Access control (Stage 1.1)
 - Public registration is disabled. Branch administrators add/attach users from `/app/users`.

@@ -13,6 +13,21 @@ export type PublicCategory = {
   slug: string
 }
 
+export type PublicBranchOption = {
+  id: string
+  name: string
+  code: string
+  slug: string
+  currency_code: string
+  timezone: string
+  is_storefront: boolean
+}
+
+export type PublicBranchesResponse = {
+  branches: PublicBranchOption[]
+  default_branch_id: string | null
+}
+
 export type ProductSummary = {
   id: string
   name: string
@@ -21,15 +36,36 @@ export type ProductSummary = {
   category_slug: string | null
   short_description: string
   price: string
-  price_value: number
+  price_value: number | null
   currency_code: string
   image_url: string | null
   image_alt: string | null
   can_reserve: boolean
+  specs: string[]
+  low_stock: boolean
+  low_stock_quantity: number | null
+}
+
+export type PublicProductFitment = {
+  make: string
+  model: string
+  year_from: string | null
+  year_to: string | null
+  engine: string | null
 }
 
 export type PublicProduct = ProductSummary & {
   public_description: string
+  fitments?: PublicProductFitment[]
+  oem_refs?: { oem_number: string; brand: string | null }[]
+}
+
+export type PublicVehicle = {
+  make: string
+  model: string
+  year_from: number | null
+  year_to: number | null
+  engine: string | null
 }
 
 export type PublicSiteImage = {
@@ -54,16 +90,42 @@ export type PublicSiteResponse = {
 export type PublicProductsParams = {
   q?: string
   category?: string
+  categories?: string
   page?: number
+  per_page?: number
+  sort?: 'name' | 'price_asc' | 'price_desc' | 'newest'
+  in_stock?: boolean
+  make?: string
+  model?: string
+  year?: number | string
+  engine?: string
+}
+
+export type ProductStockStatus = 'in_stock' | 'low_stock' | 'out_of_stock'
+
+export type ProductVariant = ProductSummary & {
+  ref: string
+  stock_status: ProductStockStatus
+}
+
+export type ProductFamily = ProductSummary & {
+  family_key: string
+  family_name: string
+  variant_count: number
+  from_price: string
+  from_price_value: number | null
+  highlight_slug: string | null
+  variants: ProductVariant[]
 }
 
 export type PublicProductsResponse = {
-  data: ProductSummary[]
+  data: ProductFamily[]
   meta: {
     current_page: number
     last_page: number
     per_page: number
     total: number
+    option_total?: number
   }
   categories: PublicCategory[]
 }
@@ -96,6 +158,7 @@ export type ReservationStartResponse = {
     slug: string
     name: string
     price: string
+    price_value: number
     currency_code: string
     can_reserve: boolean
   }
@@ -150,6 +213,7 @@ export type ReservationCancelResponse = {
 export type StorefrontUser = {
   id: number
   name: string
+  username: string | null
   email: string
   is_active: boolean
 }
@@ -170,6 +234,9 @@ export type StorefrontOrder = {
   total: string
   total_minor: number
   receipt_number: string | null
+  fulfilment_type: 'collection' | 'delivery' | null
+  delivery_address: string | null
+  collection_branch?: string | null
   created_at: string | null
   items: StorefrontOrderItem[]
 }
@@ -185,7 +252,7 @@ export type StorefrontReservation = {
 }
 
 export type StorefrontAccount = {
-  user: StorefrontUser
+  user: StorefrontUser | null
   orders: StorefrontOrder[]
   reservations: StorefrontReservation[]
 }
@@ -196,9 +263,11 @@ export type StorefrontAccountResponse = StorefrontAccount & {
 
 export type RegisterStorefrontPayload = {
   name: string
+  username: string
   email: string
   password: string
   password_confirmation: string
+  phone?: string
 }
 
 export type StorefrontCheckoutLine = {
@@ -209,6 +278,8 @@ export type StorefrontCheckoutLine = {
 export type StorefrontCheckoutPayload = {
   lines: StorefrontCheckoutLine[]
   phone?: string
+  fulfilment_type?: 'collection' | 'delivery'
+  collection_branch_id?: string
   address?: string
   notes?: string
 }
@@ -223,15 +294,70 @@ export async function getPublicSite(): Promise<PublicSiteResponse> {
   return data
 }
 
+export async function getPublicBranches(): Promise<PublicBranchesResponse> {
+  const { data } = await api.get<PublicBranchesResponse>('/api/public/branches')
+  return data
+}
+
+export async function getPublicVehicleOptions(): Promise<{ vehicles: PublicVehicle[] }> {
+  const { data } = await api.get<{ vehicles: PublicVehicle[] }>("/api/public/vehicle-options")
+  return data
+}
+
 export async function getPublicProducts(params: PublicProductsParams = {}): Promise<PublicProductsResponse> {
   const { data } = await api.get<PublicProductsResponse>("/api/public/products", {
     params: {
       q: params.q || undefined,
       category: params.category || undefined,
+      categories: params.categories || undefined,
       page: params.page || undefined,
+      per_page: params.per_page || undefined,
+      sort: params.sort || undefined,
+      in_stock: params.in_stock ? 1 : undefined,
+      make: params.make || undefined,
+      model: params.model || undefined,
+      year: params.year || undefined,
+      engine: params.engine || undefined,
     },
   })
   return data
+}
+
+export async function getAllPublicProducts(params: Omit<PublicProductsParams, "page"> = {}): Promise<ProductSummary[]> {
+  const products: ProductSummary[] = []
+  let page = 1
+  let lastPage = 1
+
+  do {
+    const response = await getPublicProducts({ ...params, page, per_page: 24 })
+    products.push(...response.data.flatMap((family) => family.variants))
+    lastPage = response.meta.last_page
+    page += 1
+  } while (page <= lastPage)
+
+  return products
+}
+
+export async function getAllPublicProductFamilies(): Promise<ProductFamily[]> {
+  const first = await getPublicProducts({ page: 1, per_page: 48, sort: "name" })
+  const remaining = await Promise.all(
+    Array.from({ length: Math.max(0, first.meta.last_page - 1) }, (_, index) =>
+      getPublicProducts({ page: index + 2, per_page: 48, sort: "name" }),
+    ),
+  )
+
+  return [first, ...remaining].flatMap((response) => response.data)
+}
+
+export function normalisePublicImageUrl(url: string | null | undefined): string | null {
+  const source = safePublicImageUrl(url)
+  if (!source) return null
+  try {
+    const parsed = new URL(source)
+    return parsed.pathname.startsWith("/images/") ? parsed.pathname : source
+  } catch {
+    return source
+  }
 }
 
 export async function getPublicProduct(slug: string): Promise<PublicProductResponse> {

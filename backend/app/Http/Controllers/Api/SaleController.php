@@ -7,6 +7,7 @@ use App\Http\Requests\CreateReturnRequest;
 use App\Models\Branch;
 use App\Models\Sale;
 use App\Models\SaleReturn;
+use App\Support\PaymentMethods;
 use App\Support\SaleCollectionService;
 use App\Support\SaleReturnService;
 use App\Support\SaleVoidService;
@@ -32,6 +33,7 @@ class SaleController extends Controller
             ->with([
                 'customer:id,name',
                 'receipt:id,sale_id,receipt_number',
+                'actor:id,name',
             ])
             ->withCount('items')
             ->when(is_string($status) && $status !== '', fn ($query) => $query->where('status', $status))
@@ -74,7 +76,7 @@ class SaleController extends Controller
         $data = $request->validate([
             'payment_account_id' => ['required', 'string'],
             'amount_minor' => ['required', 'integer', 'min:1'],
-            'method' => ['required', 'string', 'in:cash,card,bank_transfer,mobile_money,other'],
+            'method' => ['required', 'string', PaymentMethods::rule($branch->id)],
             'currency_code' => ['required', 'string', 'size:3'],
             'reference' => ['nullable', 'string', 'max:120'],
         ]);
@@ -223,6 +225,8 @@ class SaleController extends Controller
             'total_minor' => $sale->total_minor,
             'paid_minor' => $sale->paid_minor,
             'customer' => $sale->customer ? ['id' => $sale->customer->id, 'name' => $sale->customer->name] : null,
+            'actor' => $sale->actor ? ['id' => $sale->actor->id, 'name' => $sale->actor->name] : null,
+            'device' => $sale->device,
             'receipt' => $sale->receipt ? [
                 'id' => $sale->receipt->id,
                 'receipt_number' => $sale->receipt->receipt_number,
@@ -234,7 +238,7 @@ class SaleController extends Controller
 
     private function salePayload(Sale $sale): array
     {
-        $sale->loadMissing(['customer', 'items', 'payments', 'receipt', 'voidedBy']);
+        $sale->loadMissing(['customer', 'items', 'items.product', 'payments', 'receipt', 'voidedBy', 'actor:id,name']);
 
         return [
             'id' => $sale->id,
@@ -250,6 +254,8 @@ class SaleController extends Controller
             'voided_at' => $sale->voided_at?->toIso8601String(),
             'void_reason' => $sale->void_reason,
             'customer' => $sale->customer ? ['id' => $sale->customer->id, 'name' => $sale->customer->name] : null,
+            'actor' => $sale->actor ? ['id' => $sale->actor->id, 'name' => $sale->actor->name] : null,
+            'device' => $sale->device,
             'items' => $sale->items->map(fn ($item) => [
                 'id' => $item->id,
                 'product_id' => $item->product_id,
@@ -263,6 +269,8 @@ class SaleController extends Controller
                 'tax_minor' => $item->tax_minor,
                 'total_minor' => $item->total_minor,
                 'currency_code' => $item->currency_code,
+                'public_image_url' => $item->product?->public_image_url,
+                'public_image_alt' => $item->product?->public_image_alt,
             ])->all(),
             'payments' => $sale->payments->map(fn ($payment) => [
                 'id' => $payment->id,

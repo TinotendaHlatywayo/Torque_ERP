@@ -67,14 +67,22 @@ final class Money
     public static function format(int $minor, string $currency): string
     {
         $exponent = self::exponent($currency);
+        $code = strtoupper(trim($currency));
 
         if ($exponent === 0) {
-            return (string) $minor;
+            $formatted = number_format($minor, 0, '.', ',');
+        } else {
+            $sign = $minor < 0 ? '-' : '';
+            $digits = str_pad((string) abs($minor), $exponent + 1, '0', STR_PAD_LEFT);
+            $whole = substr($digits, 0, -$exponent);
+            $fraction = substr($digits, -$exponent);
+            $formatted = $sign.number_format((int) $whole, 0, '.', ',').'.'.$fraction;
         }
 
-        $sign = $minor < 0 ? '-' : '';
-        $digits = str_pad((string) abs($minor), $exponent + 1, '0', STR_PAD_LEFT);
+        if ($code === 'USD' || $code === '$' || $code === '') {
+            return '$'.$formatted;
+        }
 
-        return $sign.substr($digits, 0, -$exponent).'.'.substr($digits, -$exponent);
+        return $code.' '.$formatted;
     }
 }

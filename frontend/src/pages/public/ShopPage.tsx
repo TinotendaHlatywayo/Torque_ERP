@@ -1,14 +1,19 @@
-import { useEffect, useState, type FormEvent } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { Car, ChevronLeft, ChevronRight, Search, X } from 'lucide-react'
 import { EmptyState, ErrorState, LoadingState } from '@/components/feedback/StateComponents'
-import { ShieldIcon, TruckIcon } from '@/components/public/icons'
-import { usePageMeta } from '@/hooks/usePageMeta'
 import { PublicShell } from '@/components/layout/PublicShell'
 import { ProductCard } from '@/components/public/ProductCard'
+import { FamilyTypeModal, ProductFamilyCard } from '@/components/public/ProductFamily'
+import { usePageMeta } from '@/hooks/usePageMeta'
 import { apiErrorMessage } from '@/lib/apiErrors'
-import { getPublicProducts, getPublicSite } from '@/lib/publicApi'
+import { getPublicProducts, getPublicSite, getPublicVehicleOptions, type ProductFamily, type PublicProductsParams } from '@/lib/publicApi'
 import { cn } from '@/lib/utils'
+
+const PAGE_CONTAINER = 'mx-auto w-full max-w-[110rem] px-3 sm:px-4 lg:px-5'
+const SELECT_CLASS =
+  'mt-1 h-11 w-full rounded-lg border border-brand-line bg-white px-3 text-sm font-semibold text-brand-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-signal'
 
 export default function ShopPage() {
   const { categorySlug } = useParams()
@@ -16,9 +21,17 @@ export default function ShopPage() {
   const query = searchParams.get('q') ?? ''
   const categoryParam = searchParams.get('category') ?? ''
   const category = categorySlug ?? categoryParam
+  const categoriesParam = searchParams.get('categories') ?? ''
   const parsedPage = Number(searchParams.get('page') ?? '1')
   const page = Number.isInteger(parsedPage) && parsedPage > 0 ? parsedPage : 1
+  const sort = (searchParams.get('sort') ?? 'name') as NonNullable<PublicProductsParams['sort']>
+  const inStock = searchParams.get('in_stock') === '1'
+  const make = searchParams.get('make') ?? ''
+  const model = searchParams.get('model') ?? ''
+  const year = searchParams.get('year') ?? ''
   const [searchInput, setSearchInput] = useState(query)
+  const [activeFamily, setActiveFamily] = useState<ProductFamily | null>(null)
+  const lastAutoOpened = useRef<string | null>(null)
 
   useEffect(() => {
     setSearchInput(query)
@@ -37,43 +50,104 @@ export default function ShopPage() {
   }, [categoryParam, categorySlug, setSearchParams])
 
   const productsQuery = useQuery({
-    queryKey: ['public', 'products', { query, category, page }],
-    queryFn: () => getPublicProducts({ q: query, category, page }),
+    queryKey: ['public', 'products', { query, category, categoriesParam, page, sort, inStock, make, model, year, per_page: 30 }],
+    queryFn: () => getPublicProducts({ q: query, category, categories: categoriesParam, page, sort, in_stock: inStock, make, model, year, per_page: 30 }),
+    staleTime: 1000 * 60,
+    placeholderData: keepPreviousData,
   })
   const siteQuery = useQuery({ queryKey: ['public', 'site'], queryFn: getPublicSite, staleTime: 1000 * 60 * 5 })
+  const vehiclesQuery = useQuery({ queryKey: ['public', 'vehicle-options'], queryFn: getPublicVehicleOptions, staleTime: 1000 * 60 * 10 })
   const text = (key: string, fallback: string) => siteQuery.data?.content.text[key] || fallback
 
   const hrefWithQuery = (path: string) => {
     const params = new URLSearchParams()
-    if (query) {
-      params.set('q', query)
-    }
+    if (query) params.set('q', query)
     const suffix = params.toString()
     return suffix ? `${path}?${suffix}` : path
   }
 
-  const submitSearch = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    const next = new URLSearchParams(searchParams)
-    const value = searchInput.trim()
-    if (value) {
-      next.set('q', value)
-    } else {
-      next.delete('q')
-    }
-    next.delete('page')
+  const updateParams = (mutate: (next: URLSearchParams) => void) => {
+    const next = new URLSearchParams(window.location.search)
+    mutate(next)
     setSearchParams(next)
   }
 
-  const goToPage = (nextPage: number) => {
-    const next = new URLSearchParams(searchParams)
-    if (nextPage > 1) {
-      next.set('page', String(nextPage))
-    } else {
+  const submitSearch = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const value = searchInput.trim()
+    updateParams((next) => {
+      if (value) next.set('q', value)
+      else next.delete('q')
       next.delete('page')
-    }
-    setSearchParams(next)
+    })
   }
+
+  const setFilter = (key: string, value: string | null) => {
+    updateParams((next) => {
+      if (value) next.set(key, value)
+      else next.delete(key)
+      next.delete('page')
+    })
+  }
+
+  const setVehicle = (key: 'make' | 'model' | 'year', value: string) => {
+    updateParams((next) => {
+      if (value) next.set(key, value)
+      else next.delete(key)
+      if (key === 'make') {
+        next.delete('model')
+        next.delete('year')
+      }
+      if (key === 'model') {
+        next.delete('year')
+      }
+      next.delete('page')
+    })
+  }
+
+  const clearVehicle = () => {
+    updateParams((next) => {
+      next.delete('make')
+      next.delete('model')
+      next.delete('year')
+      next.delete('page')
+    })
+  }
+
+  const goToPage = (nextPage: number) => {
+    updateParams((next) => {
+      if (nextPage > 1) next.set('page', String(nextPage))
+      else next.delete('page')
+    })
+  }
+
+  const vehicles = vehiclesQuery.data?.vehicles ?? []
+  const makes = Array.from(new Set(vehicles.map((item) => item.make))).sort()
+  const models = Array.from(
+    new Set(vehicles.filter((item) => !make || item.make === make).map((item) => item.model)),
+  ).sort()
+  const yearPool = vehicles.filter((item) => (!make || item.make === make) && (!model || item.model === model))
+  const yearStarts = yearPool.map((item) => item.year_from ?? 0).filter((value) => value > 0)
+  const yearEnds = yearPool.map((item) => item.year_to ?? 0).filter((value) => value > 0)
+  const minYear = yearStarts.length > 0 ? Math.min(...yearStarts) : 0
+  const maxYear = yearEnds.length > 0 ? Math.max(...yearEnds) : new Date().getFullYear()
+  const years = minYear > 0 && maxYear >= minYear
+    ? Array.from({ length: Math.min(maxYear - minYear + 1, 40) }, (_, index) => String(maxYear - index))
+    : []
+  const vehicleLabel = [make, model, year].filter(Boolean).join(' ')
+
+  useEffect(() => {
+    const family = productsQuery.data?.data.find((item) => item.highlight_slug)
+    if (!family) {
+      return
+    }
+    const key = `${query}|${family.family_key}`
+    if (lastAutoOpened.current === key) {
+      return
+    }
+    lastAutoOpened.current = key
+    setActiveFamily(family)
+  }, [productsQuery.data, query])
 
   const meta = productsQuery.data?.meta
   const products = productsQuery.data?.data ?? []
@@ -88,157 +162,221 @@ export default function ShopPage() {
 
   return (
     <PublicShell>
-      <section className="border-b border-brand-ink/10 bg-white">
-        <div className="mx-auto grid w-full max-w-7xl gap-6 px-5 py-8 sm:px-6 lg:grid-cols-[1fr_360px] lg:items-center lg:px-8 lg:py-10">
+      <section className="border-b border-brand-line bg-white">
+        <div className="mx-auto grid w-full max-w-[110rem] gap-6 px-3 py-6 sm:px-4 lg:grid-cols-[1fr_380px] lg:items-end lg:px-5">
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.2em] text-brand-green-deep">Taziva marketplace</p>
-            <h1 className="mt-2 text-3xl font-black tracking-tight text-brand-ink sm:text-4xl">
+            <p className="editorial-kicker">{activeCategory ? 'Category catalogue' : 'Taziva marketplace'}</p>
+            <h1 className="display-title mt-3 text-4xl sm:text-5xl">
               {activeCategory ?? text('products_heading', 'Motor spares in stock')}
             </h1>
-            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-brand-ink/80 sm:text-base">
+            <p className="mt-4 max-w-2xl text-sm leading-relaxed text-brand-muted sm:text-base">
               {text('products_intro', 'Browse genuine parts with clear photos, descriptions and prices. Add what you need to your cart and collect from the branch.')}
             </p>
           </div>
           <form onSubmit={submitSearch} role="search" className="w-full">
-            <label htmlFor="shop-search" className="sr-only">Search the catalogue</label>
+            <label htmlFor="shop-search" className="data-label mb-2 block">Search the catalogue</label>
             <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-brand-muted" aria-hidden="true" />
               <input
                 id="shop-search"
                 type="search"
                 value={searchInput}
                 onChange={(event) => setSearchInput(event.target.value)}
-                placeholder="Search by part name or keyword"
+                placeholder="Part name, number or keyword"
                 maxLength={80}
-                className="h-12 w-full rounded-lg border border-brand-ink/20 bg-white px-4 pr-24 text-sm text-brand-ink placeholder:text-brand-ink/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green focus-visible:ring-offset-2"
+                className="h-12 w-full rounded-lg border border-brand-line bg-white pl-10 pr-24 text-sm text-brand-ink placeholder:text-brand-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-signal"
               />
               <button
                 type="submit"
-                className="absolute right-1 top-1 inline-flex h-10 items-center rounded-md bg-brand-green-deep px-4 text-xs font-bold text-white transition-colors duration-200 hover:bg-brand-green-deep/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green focus-visible:ring-offset-2"
+                className="absolute right-1 top-1 inline-flex h-10 items-center rounded-md bg-brand-green px-4 text-xs font-bold text-brand-green-ink transition-colors hover:bg-brand-green-deep hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green focus-visible:ring-offset-2"
               >
-                Search
+                Find
               </button>
             </div>
           </form>
         </div>
       </section>
 
-      <div className="mx-auto w-full max-w-7xl px-5 py-6 sm:px-6 lg:px-8 lg:py-8">
-        <nav aria-label="Breadcrumb" className="text-xs text-brand-ink/70">
+      <div className={cn(PAGE_CONTAINER, 'py-4 lg:py-6')}>
+        <nav aria-label="Breadcrumb" className="text-xs text-brand-muted">
           <ol className="flex flex-wrap items-center gap-2">
-            <li><Link to="/" className="rounded hover:text-brand-green-deep hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green">Home</Link></li>
+            <li><Link to="/" className="rounded hover:text-brand-signal-deep hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-signal">Home</Link></li>
             <li aria-hidden="true">/</li>
-            <li><Link to={hrefWithQuery('/shop')} className="rounded hover:text-brand-green-deep hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green">Shop</Link></li>
-            {activeCategory && (
+            <li><Link to={hrefWithQuery('/shop')} className="rounded hover:text-brand-signal-deep hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-signal">Shop</Link></li>
+            {activeCategory ? (
               <>
                 <li aria-hidden="true">/</li>
                 <li className="font-bold text-brand-ink" aria-current="page">{activeCategory}</li>
               </>
-            )}
+            ) : null}
           </ol>
         </nav>
 
-        <div className="mt-5 grid gap-6 lg:grid-cols-[240px_1fr]">
-          <aside aria-label="Product categories" className="h-fit rounded-lg border border-brand-ink/10 bg-white p-4 shadow-sm lg:sticky lg:top-36">
-            <h2 className="text-sm font-black text-brand-ink">Shop by category</h2>
-            <div className="mt-3 flex gap-2 overflow-x-auto pb-2 lg:flex-col lg:overflow-visible lg:pb-0">
-              <Link
-                to={hrefWithQuery('/shop')}
-                className={cn(
-                  'inline-flex min-h-11 shrink-0 items-center rounded-lg border px-4 text-sm font-semibold transition-colors duration-200 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green focus-visible:ring-offset-2',
-                  !category
-                    ? 'border-brand-green-deep bg-brand-green-deep text-white'
-                    : 'border-brand-ink/10 bg-white text-brand-ink/80 hover:border-brand-green hover:bg-brand-green/10',
-                )}
+        <section aria-label="Find parts for your vehicle" className="mt-4 rounded-2xl border border-brand-line bg-white p-4 shadow-inset">
+          <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
+            <div className="flex items-center gap-2 text-brand-signal-deep">
+              <Car className="h-5 w-5" aria-hidden="true" />
+              <span className="text-xs font-bold uppercase tracking-[0.16em]">Find parts for your vehicle</span>
+            </div>
+            <div className="grid min-w-[260px] flex-1 gap-2 sm:grid-cols-3">
+              <label className="text-xs font-bold text-brand-ink">
+                Make
+                <select className={SELECT_CLASS} value={make} onChange={(event) => setVehicle('make', event.target.value)}>
+                  <option value="">Any make</option>
+                  {makes.map((item) => <option key={item} value={item}>{item}</option>)}
+                </select>
+              </label>
+              <label className="text-xs font-bold text-brand-ink">
+                Model
+                <select className={SELECT_CLASS} value={model} onChange={(event) => setVehicle('model', event.target.value)} disabled={models.length === 0}>
+                  <option value="">Any model</option>
+                  {models.map((item) => <option key={item} value={item}>{item}</option>)}
+                </select>
+              </label>
+              <label className="text-xs font-bold text-brand-ink">
+                Year
+                <select className={SELECT_CLASS} value={year} onChange={(event) => setVehicle('year', event.target.value)} disabled={years.length === 0}>
+                  <option value="">Any year</option>
+                  {years.map((item) => <option key={item} value={item}>{item}</option>)}
+                </select>
+              </label>
+            </div>
+            {vehicleLabel ? (
+              <button
+                type="button"
+                onClick={clearVehicle}
+                className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-brand-line px-3 text-xs font-bold text-brand-ink hover:border-brand-signal hover:text-brand-signal-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-signal"
               >
-                All products
-              </Link>
-              {categories.map((item) => (
-                <Link
-                  key={item.slug}
-                  to={hrefWithQuery(`/shop/category/${item.slug}`)}
-                  className={cn(
-                    'inline-flex min-h-11 shrink-0 items-center rounded-lg border px-4 text-sm font-semibold transition-colors duration-200 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green focus-visible:ring-offset-2',
-                    item.slug === category
-                      ? 'border-brand-green-deep bg-brand-green-deep text-white'
-                      : 'border-brand-ink/10 bg-white text-brand-ink/80 hover:border-brand-green hover:bg-brand-green/10',
-                  )}
-                >
-                  {item.name}
-                </Link>
-              ))}
-            </div>
+                <X className="h-3.5 w-3.5" aria-hidden="true" /> Clear
+              </button>
+            ) : null}
+          </div>
+          {vehicleLabel ? (
+            <p className="mt-3 text-xs font-semibold text-brand-green-deep" role="status">
+              Showing parts that fit {vehicleLabel}. Change or clear the vehicle at any time.
+            </p>
+          ) : (
+            <p className="mt-3 text-xs text-brand-muted">Select make, model and year to narrow the catalogue to parts that fit.</p>
+          )}
+        </section>
 
-            <div className="mt-6 hidden border-t border-brand-ink/10 pt-5 lg:block">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-brand-ink/60">Why shop online</h3>
-              <ul className="mt-3 space-y-3 text-xs text-brand-ink/80">
-                <li className="flex items-start gap-2"><TruckIcon className="h-4 w-4 shrink-0 text-brand-green-deep" /> Collect from our Rusape branch</li>
-                <li className="flex items-start gap-2"><ShieldIcon className="h-4 w-4 shrink-0 text-brand-green-deep" /> Stock comes from the TMS system</li>
-              </ul>
-            </div>
-          </aside>
-
-          <section aria-label="Products" className="min-w-0">
-            {productsQuery.isPending && <LoadingState text="Loading products..." />}
-
-            {productsQuery.isError && (
-              <ErrorState
-                title="Products could not be loaded"
-                description={apiErrorMessage(productsQuery.error, 'Please try again in a moment.')}
-                retry={() => void productsQuery.refetch()}
-              />
+        <div className="mt-4 flex flex-wrap gap-2" aria-label="Filter by category">
+          <Link
+            to={hrefWithQuery('/shop')}
+            className={cn(
+              'inline-flex min-h-11 shrink-0 items-center rounded-full border px-4 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-signal',
+              !category ? 'border-brand-ink bg-brand-ink text-white' : 'border-brand-line bg-white text-brand-ink hover:border-brand-signal hover:text-brand-signal-deep',
             )}
-
-            {productsQuery.isSuccess && (
-              <>
-                <div className="flex flex-wrap items-end justify-between gap-3 rounded-lg border border-brand-ink/10 bg-white px-4 py-3">
-                  <p className="text-sm font-bold text-brand-ink" role="status">
-                    {meta?.total ?? 0} {meta?.total === 1 ? 'result' : 'results'}
-                    {query && <> for “{query}”</>}
-                  </p>
-                  <p className="text-xs font-semibold text-brand-ink/60">Sorted by catalogue order</p>
-                </div>
-
-                {products.length === 0 ? (
-                  <div className="mt-4 rounded-lg border border-brand-ink/10 bg-white">
-                    <EmptyState
-                      title="No products found"
-                      description="Try a different search term or browse the full catalogue."
-                      action={<Link to="/shop" className="inline-flex min-h-11 items-center rounded-lg bg-brand-ink px-5 text-sm font-bold text-white hover:bg-brand-ink/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green focus-visible:ring-offset-2">Browse all products</Link>}
-                    />
-                  </div>
-                ) : (
-                  <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                    {products.map((product) => (
-                      <ProductCard key={product.id} product={product} />
-                    ))}
-                  </div>
-                )}
-
-                {lastPage > 1 && (
-                  <nav className="mt-8 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-brand-ink/10 bg-white px-4 py-3" aria-label="Pagination">
-                    <button
-                      type="button"
-                      disabled={page <= 1}
-                      onClick={() => goToPage(page - 1)}
-                      className="inline-flex min-h-11 items-center rounded-lg border border-brand-ink/20 bg-white px-4 text-sm font-bold text-brand-ink hover:bg-brand-surface disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green focus-visible:ring-offset-2"
-                    >
-                      Previous
-                    </button>
-                    <span className="text-sm font-semibold text-brand-ink/80">Page {page} of {lastPage}</span>
-                    <button
-                      type="button"
-                      disabled={page >= lastPage}
-                      onClick={() => goToPage(page + 1)}
-                      className="inline-flex min-h-11 items-center rounded-lg border border-brand-ink/20 bg-white px-4 text-sm font-bold text-brand-ink hover:bg-brand-surface disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green focus-visible:ring-offset-2"
-                    >
-                      Next
-                    </button>
-                  </nav>
-                )}
-              </>
-            )}
-          </section>
+          >
+            All products
+          </Link>
+          {categories.map((item) => (
+            <Link
+              key={item.slug}
+              to={hrefWithQuery(`/shop/category/${item.slug}`)}
+              className={cn(
+                'inline-flex min-h-11 shrink-0 items-center rounded-full border px-4 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-signal',
+                item.slug === category ? 'border-brand-ink bg-brand-ink text-white' : 'border-brand-line bg-white text-brand-ink hover:border-brand-signal hover:text-brand-signal-deep',
+              )}
+            >
+              {item.name}
+            </Link>
+          ))}
         </div>
+
+        <section aria-label="Products" className="mt-4 min-w-0">
+          {productsQuery.isPending ? <LoadingState text="Loading products..." /> : null}
+
+          {productsQuery.isError ? (
+            <ErrorState
+              title="Products could not be loaded"
+              description={apiErrorMessage(productsQuery.error, 'Please try again in a moment.')}
+              retry={() => void productsQuery.refetch()}
+            />
+          ) : null}
+
+          {productsQuery.isSuccess ? (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-line bg-white px-4 py-2.5">
+                <p className="text-sm font-bold text-brand-ink" role="status">
+                  {meta?.total ?? 0} {meta?.total === 1 ? 'result' : 'results'}
+                  {query ? <> for “{query}”</> : null}
+                  {vehicleLabel ? <> fitting {vehicleLabel}</> : null}
+                </p>
+                <div className="flex flex-wrap items-center gap-4">
+                  <label className="inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-brand-ink">
+                    <input
+                      type="checkbox"
+                      className="h-4 w-4"
+                      checked={inStock}
+                      onChange={(event) => setFilter('in_stock', event.target.checked ? '1' : null)}
+                    />
+                    In stock only
+                  </label>
+                  <label className="inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-brand-ink">
+                    Sort
+                    <select
+                      className="h-10 rounded-lg border border-brand-line bg-white px-2 text-sm font-medium text-brand-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-signal"
+                      value={sort}
+                      onChange={(event) => setFilter('sort', event.target.value === 'name' ? null : event.target.value)}
+                    >
+                      <option value="name">Name A-Z</option>
+                      <option value="price_asc">Price low-high</option>
+                      <option value="price_desc">Price high-low</option>
+                      <option value="newest">Newest</option>
+                    </select>
+                  </label>
+                </div>
+              </div>
+
+              {products.length === 0 ? (
+                <div className="mt-4 rounded-xl border border-brand-line bg-white">
+                  <EmptyState
+                    title="No products found"
+                    description={vehicleLabel ? `No parts matched ${vehicleLabel}. Try clearing the vehicle or another search term.` : 'Try a different search term or browse the full catalogue.'}
+                    action={
+                      <Link to="/shop" className="inline-flex min-h-11 items-center rounded-lg bg-brand-ink px-5 text-sm font-bold text-white hover:bg-brand-signal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-signal focus-visible:ring-offset-2">
+                        Browse all products
+                      </Link>
+                    }
+                  />
+                </div>
+              ) : (
+                <div className="mt-3 grid gap-3 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 min-[1600px]:grid-cols-6">
+                  {products.map((family, index) => (
+                    family.variant_count > 1
+                      ? <ProductFamilyCard key={family.family_key} family={family} onChooseType={setActiveFamily} priority={index < 6} />
+                      : <ProductCard key={family.family_key} product={family.variants[0]} priority={index < 6} />
+                  ))}
+                </div>
+              )}
+
+              {lastPage > 1 ? (
+                <nav className="mt-8 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-line bg-white px-4 py-3" aria-label="Pagination">
+                  <button
+                    type="button"
+                    disabled={page <= 1}
+                    onClick={() => goToPage(page - 1)}
+                    className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-brand-line px-4 text-sm font-bold text-brand-ink hover:border-brand-signal disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-signal"
+                  >
+                    <ChevronLeft className="h-4 w-4" aria-hidden="true" /> Previous
+                  </button>
+                  <span className="text-sm font-semibold text-brand-muted">Page {page} of {lastPage}</span>
+                  <button
+                    type="button"
+                    disabled={page >= lastPage}
+                    onClick={() => goToPage(page + 1)}
+                    className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-brand-line px-4 text-sm font-bold text-brand-ink hover:border-brand-signal disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-signal"
+                  >
+                    Next <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </nav>
+              ) : null}
+            </>
+          ) : null}
+        </section>
+
+        <FamilyTypeModal family={activeFamily} onClose={() => setActiveFamily(null)} />
       </div>
     </PublicShell>
   )

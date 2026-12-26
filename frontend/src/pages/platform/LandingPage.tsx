@@ -1,6 +1,9 @@
 import { Link } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { ArrowRight } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
+import { PageHeader } from "@/components/ui/page-header"
+import { StatCard } from "@/components/ui/stat-card"
 import { useMe } from "@/hooks/useMe"
 import { fetchPlatformBranchReport, fetchPlatformBranches } from "@/lib/platform"
 
@@ -16,17 +19,10 @@ function formatMoney(minor: number | undefined, currency: string): string {
   }
 }
 
-function statusClass(status: string): string {
-  if (status === "active") {
-    return "rounded-full bg-brand-green/15 px-2 py-0.5 text-xs font-bold text-brand-green-deep dark:text-brand-mint"
-  }
-  if (status === "pending") {
-    return "rounded-full bg-sky-500/15 px-2 py-0.5 text-xs font-bold text-sky-700 dark:text-sky-300"
-  }
-  if (status === "suspended") {
-    return "rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-bold text-amber-700 dark:text-amber-300"
-  }
-  return "rounded-full bg-muted px-2 py-0.5 text-xs font-bold text-muted-foreground"
+function statusVariant(status: string): "success" | "signal" | "neutral" {
+  if (status === "active") return "success"
+  if (status === "suspended") return "signal"
+  return "neutral"
 }
 
 export default function PlatformLandingPage() {
@@ -63,6 +59,13 @@ export default function PlatformLandingPage() {
       visible: canViewBranches,
     },
     {
+      title: "Portfolio forecasting",
+      description: "Compare backtested revenue models, branch accuracy and currency-group forecasts.",
+      to: "/platform/analytics",
+      linkLabel: "Open forecasting",
+      visible: canViewReports,
+    },
+    {
       title: "Public website",
       description: "Prepare images, edit shared copy and publish approved public pages.",
       to: "/platform/content",
@@ -79,97 +82,97 @@ export default function PlatformLandingPage() {
   ].filter((action) => action.visible)
 
   return (
-    <div className="min-h-screen bg-background p-4 md:p-8">
+    <div className="min-h-screen bg-brand-surface p-3 md:p-5">
       <div className="mx-auto max-w-6xl space-y-6">
-        <section className="animate-fade-up relative overflow-hidden rounded-xl border bg-card p-6 shadow-sm md:p-8">
-          <div className="grid-texture absolute inset-0 bg-brand-green-deep/95" aria-hidden="true" />
-          <div className="relative max-w-2xl space-y-4 text-white">
-            <p className="text-xs font-bold uppercase tracking-[0.25em] text-brand-mint">Platform console</p>
-            <h1 className="text-3xl font-black tracking-tight md:text-4xl">Welcome back, {firstName}.</h1>
-            <p className="text-sm text-white/80">
-              One place to monitor every branch, manage the public storefront and review platform activity. Branch isolation stays enforced while you work.
-            </p>
-            <div className="flex flex-wrap gap-2 pt-2">
-              <Link
-                to="/platform/branches"
-                className="inline-flex min-h-11 items-center rounded-md bg-white px-4 text-sm font-bold text-brand-green-deep transition-colors hover:bg-brand-pale focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-              >
-                Open branch console <span className="ml-2" aria-hidden="true">→</span>
-              </Link>
-              <Link
-                to="/platform/content"
-                className="inline-flex min-h-11 items-center rounded-md border border-white/40 px-4 text-sm font-bold text-white transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-              >
-                Content studio
-              </Link>
-            </div>
-          </div>
+        <section className="animate-fade-up relative overflow-hidden rounded-2xl border border-white/10 bg-brand-ink text-white shadow-editorial">
+          <div className="absolute inset-y-0 left-0 w-1.5 bg-brand-signal" aria-hidden="true" />
+          <PageHeader
+            className="border-b-0 px-6 py-7 text-white sm:px-8"
+            eyebrow="Platform console"
+            title={`Welcome back, ${firstName}.`}
+            description="One place to monitor every branch, manage the public storefront and review platform activity. Branch isolation stays enforced while you work."
+            actions={
+              <>
+                <Link
+                  to="/platform/branches"
+                  className="inline-flex min-h-11 items-center rounded-lg bg-brand-green px-4 text-sm font-bold text-brand-green-ink transition-colors hover:bg-brand-green-deep hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green"
+                >
+                  Branch console
+                </Link>
+                {canViewReports ? (
+                  <Link
+                    to="/platform/analytics"
+                    className="inline-flex min-h-11 items-center rounded-lg border border-white/25 px-4 text-sm font-bold text-white transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-mint"
+                  >
+                    Forecasting
+                  </Link>
+                ) : null}
+                <Link
+                  to="/platform/content"
+                  className="inline-flex min-h-11 items-center rounded-lg border border-white/25 px-4 text-sm font-bold text-white transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-mint"
+                >
+                  Content studio
+                </Link>
+              </>
+            }
+          />
         </section>
 
-        <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {[
-            ["Total branches", canViewBranches ? branches.length : "—"],
-            ["Active branches", canViewBranches ? activeCount : "—"],
-            ["Invoiced revenue", formatMoney(reportQuery.data?.overall.invoiced_revenue_minor, currency)],
-            ["Cash position", formatMoney(reportQuery.data?.overall.cash_position_minor, currency)],
-          ].map(([label, value]) => (
-            <div key={String(label)} className="hover-lift rounded-lg border bg-card p-4 shadow-sm">
-              <dt className="text-xs font-bold uppercase tracking-wide text-muted-foreground">{label}</dt>
-              <dd className="mt-1 text-xl font-black text-foreground">{value}</dd>
-            </div>
-          ))}
-        </dl>
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <StatCard label="Total branches" value={canViewBranches ? String(branches.length) : "—"} />
+          <StatCard label="Active branches" value={canViewBranches ? String(activeCount) : "—"} tone="accent" />
+          <StatCard label="Invoiced revenue" value={formatMoney(reportQuery.data?.overall.invoiced_revenue_minor, currency)} />
+          <StatCard label="Cash position" value={formatMoney(reportQuery.data?.overall.cash_position_minor, currency)} tone="signal" />
+        </div>
 
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {actions.map((action) => (
-            <Card key={action.title} className="hover-lift border-brand-ink/10">
-              <CardHeader>
-                <CardTitle className="text-lg font-black">{action.title}</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <p className="text-sm text-muted-foreground">{action.description}</p>
-                <Link
-                  to={action.to}
-                  className="inline-flex min-h-11 items-center rounded-md bg-brand-green-deep px-4 text-sm font-bold text-white transition-colors hover:bg-brand-green-deep/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  {action.linkLabel} <span className="ml-2" aria-hidden="true">→</span>
-                </Link>
-              </CardContent>
-            </Card>
+            <article key={action.title} className="hairline-card flex flex-col rounded-xl p-6">
+              <h2 className="font-display text-2xl font-bold text-brand-ink">{action.title}</h2>
+              <p className="mt-2 flex-1 text-sm leading-relaxed text-brand-muted">{action.description}</p>
+              <Link
+                to={action.to}
+                className="mt-5 inline-flex min-h-11 items-center gap-2 self-start rounded-lg bg-brand-ink px-4 text-sm font-bold text-white transition-colors hover:bg-brand-signal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-signal focus-visible:ring-offset-2"
+              >
+                {action.linkLabel} <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            </article>
           ))}
         </div>
 
-        {canViewBranches && (
-          <Card className="border-brand-ink/10">
-            <CardHeader className="flex flex-row items-center justify-between">
-              <CardTitle className="text-lg font-black">Branch snapshot</CardTitle>
-              <Link className="text-sm font-bold text-brand-green-deep hover:underline" to="/platform/branches">View all</Link>
-            </CardHeader>
-            <CardContent>
+        {canViewBranches ? (
+          <section className="hairline-card rounded-xl">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-brand-line px-6 py-5">
+              <h2 className="section-title">Branch snapshot</h2>
+              <Link to="/platform/branches" className="inline-flex min-h-10 items-center gap-1 rounded-lg px-3 text-sm font-bold text-brand-signal-deep hover:bg-brand-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-signal">
+                View all <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            </div>
+            <div className="px-6 py-2">
               {branches.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No branches registered yet.</p>
+                <p className="py-6 text-sm text-brand-muted">No branches registered yet.</p>
               ) : (
-                <ul className="divide-y">
+                <ul className="divide-y divide-brand-line">
                   {branches.slice(0, 4).map((branch) => {
                     const finance = reportQuery.data?.data.find((row) => row.branch_id === branch.id)
                     return (
-                      <li key={branch.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
+                      <li key={branch.id} className="flex flex-col gap-2 py-4 sm:flex-row sm:items-center sm:justify-between">
                         <div>
-                          <p className="font-bold">{branch.name}</p>
-                          <p className="text-xs text-muted-foreground">{branch.code} · {branch.currency_code}</p>
+                          <p className="font-bold text-brand-ink">{branch.name}</p>
+                          <p className="text-xs text-brand-muted">{branch.code} · {branch.currency_code}</p>
                         </div>
                         <div className="flex items-center gap-3">
-                          <span className={statusClass(branch.status)}>{branch.status}</span>
-                          <span className="text-sm font-bold">{formatMoney(finance?.invoiced_revenue_minor, branch.currency_code)}</span>
+                          <Badge variant={statusVariant(branch.status)}>{branch.status}</Badge>
+                          <span className="text-sm font-bold text-brand-ink">{formatMoney(finance?.invoiced_revenue_minor, branch.currency_code)}</span>
                         </div>
                       </li>
                     )
                   })}
                 </ul>
               )}
-            </CardContent>
-          </Card>
-        )}
+            </div>
+          </section>
+        ) : null}
       </div>
     </div>
   )

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\PublicSiteController;
 use App\Http\Controllers\PublicCatalogueController;
 use App\Http\Controllers\PublicReservationController;
 use App\Models\Branch;
@@ -8,9 +9,19 @@ use App\Models\CmsMedia;
 use App\Models\CmsPageVersion;
 use App\Models\Product;
 use App\Support\SiteContent;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', fn () => view('public.home', ['siteImages' => app(SiteContent::class)->images()]))->name('public.home');
+Route::get('/', function (PublicSiteController $controller) {
+    $site = $controller->site()->getData(true);
+    $products = $controller->products(Request::create('/api/public/products', 'GET', ['per_page' => 24]))->getData(true);
+
+    return view('public.home', [
+        'siteImages' => app(SiteContent::class)->images(),
+        'siteData' => $site,
+        'products' => $products['data'],
+    ]);
+})->name('public.home');
 
 Route::get('/robots.txt', function () {
     $public = config('app.env') === 'production';

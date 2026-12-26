@@ -106,3 +106,122 @@ export function exportAuditLogsCsv(logs: AuditLog[], filename: string) {
   document.body.removeChild(link)
   URL.revokeObjectURL(url)
 }
+
+const EVENT_LABELS: Record<string, string> = {
+  'sale.posted': 'Sale completed',
+  'sale.voided': 'Sale voided',
+  'payment.collected': 'Payment received',
+  'product.created': 'Product created',
+  'product.updated': 'Product updated',
+  'product.archived': 'Product archived',
+  'products.imported': 'Products imported',
+  'branch_user.created': 'Team member added',
+  'branch_user.updated': 'Team member updated',
+  'branch_user.removed': 'Team member removed',
+  'branch_user.reactivated': 'Team member reactivated',
+  'branch_role.created': 'Role created',
+  'branch_role.updated': 'Role permissions changed',
+  'branch_role.deleted': 'Role deleted',
+  'setting.updated': 'Setting changed',
+  'login': 'Signed in',
+  'logout': 'Signed out',
+}
+
+const ENTITY_LABELS: Record<string, string> = {
+  'App\\Models\\Sale': 'Sale',
+  'App\\Models\\Product': 'Product',
+  'App\\Models\\BranchUser': 'Team member',
+  'App\\Models\\BranchRole': 'Role',
+  'App\\Models\\Setting': 'Setting',
+  'App\\Models\\Customer': 'Customer',
+  'App\\Models\\Payment': 'Payment',
+}
+
+const FIELD_LABELS: Record<string, string> = {
+  item_count: 'Items',
+  sale_number: 'Sale number',
+  total_minor: 'Total',
+  subtotal_minor: 'Subtotal',
+  discount_minor: 'Discount',
+  tax_minor: 'Tax',
+  paid_minor: 'Paid',
+  payment_status: 'Payment status',
+  receipt_number: 'Receipt number',
+  currency_code: 'Currency',
+  name: 'Name',
+  sku: 'SKU',
+  label: 'Name',
+  role: 'Role',
+  permissions: 'Granted permissions',
+  revoked_permissions: 'Removed permissions',
+  is_active: 'Active',
+  key: 'Setting',
+  value: 'Value',
+  file: 'File',
+  imported: 'Imported',
+  failed: 'Failed',
+}
+
+export function auditEventLabel(event: string): string {
+  if (EVENT_LABELS[event]) return EVENT_LABELS[event]
+  const words = event.replace(/[._]/g, ' ').trim()
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
+export function auditSubjectLabel(log: AuditLog): string {
+  const type = log.subject_type ?? ''
+  const label = ENTITY_LABELS[type] ?? (type.split('\\').pop() || 'Record')
+  return log.subject_id != null ? `${label} ${log.subject_id}` : label
+}
+
+function humanizeKey(key: string): string {
+  if (FIELD_LABELS[key]) return FIELD_LABELS[key]
+  const words = key.replace(/_minor$/, '').replace(/[._]/g, ' ')
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
+function formatMoneyMinor(minor: number, currency: string): string {
+  try {
+    return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(minor / 100)
+  } catch {
+    return `${(minor / 100).toFixed(2)} ${currency}`
+  }
+}
+
+export function auditValue(key: string, value: unknown, context: Record<string, unknown> = {}): string {
+  if (value === null || value === undefined || value === '') return '—'
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No'
+  if (typeof value === 'number') {
+    if (key.endsWith('_minor')) return formatMoneyMinor(value, typeof context.currency_code === 'string' ? context.currency_code : 'USD')
+    return new Intl.NumberFormat().format(value)
+  }
+  if (Array.isArray(value)) {
+    if (value.length === 0) return 'None'
+    return value.map((item) => (item !== null && typeof item === 'object' ? JSON.stringify(item) : String(item))).join(', ')
+  }
+  if (typeof value === 'object') return JSON.stringify(value)
+  return String(value).replace(/_/g, ' ')
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null
+}
+
+export function auditDetailSections(log: AuditLog): { before: Record<string, unknown> | null; after: Record<string, unknown> | null } {
+  const record = asRecord(auditDetail(log))
+  if (!record) return { before: null, after: null }
+  return {
+    before: asRecord(record.before ?? record.old_values),
+    after: asRecord(record.after ?? record.new_values),
+  }
+}
+
+export function auditSummary(log: AuditLog): string | null {
+  const { after } = auditDetailSections(log)
+  if (!after) return null
+  const entries = Object.entries(after)
+  if (entries.length === 0) return null
+  return entries.slice(0, 5).map(([key, value]) => `${humanizeKey(key)}: ${auditValue(key, value, after)}`).join(' · ')
+}
+
+export { humanizeKey }

@@ -12,19 +12,19 @@ class MoneyTest extends TestCase
     public function test_usd_is_stored_in_minor_units(): void
     {
         $this->assertSame(1234, Money::toMinor('12.34', 'USD'));
-        $this->assertSame('12.34', Money::format(1234, 'USD'));
+        $this->assertSame('$12.34', Money::format(1234, 'USD'));
     }
 
     public function test_zero_decimal_currency_is_supported(): void
     {
         $this->assertSame(1200, Money::toMinor('1200', 'JPY'));
-        $this->assertSame('1200', Money::format(1200, 'JPY'));
+        $this->assertSame('JPY 1,200', Money::format(1200, 'JPY'));
     }
 
     public function test_three_decimal_currency_is_supported(): void
     {
         $this->assertSame(1234, Money::toMinor('1.234', 'KWD'));
-        $this->assertSame('1.234', Money::format(1234, 'KWD'));
+        $this->assertSame('KWD 1.234', Money::format(1234, 'KWD'));
     }
 
     public function test_excess_currency_precision_is_rejected(): void

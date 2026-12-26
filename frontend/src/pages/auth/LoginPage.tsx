@@ -67,7 +67,12 @@ export default function LoginPage() {
       queryClient.setQueryData(['me'], me)
       await queryClient.invalidateQueries({ queryKey: storefrontAccountQueryKey })
 
-      navigate(safeRedirect(redirect, me), { replace: true })
+      if (redirect === "/cart") {
+        localStorage.setItem("openCartAfterAuth", "1")
+        navigate("/shop", { replace: true })
+      } else {
+        navigate(safeRedirect(redirect, me), { replace: true })
+      }
     } catch (err: unknown) {
       setError(apiErrorMessage(err, "Invalid credentials or connection error."))
     } finally {

@@ -20,6 +20,7 @@ class CheckoutController extends Controller
             $request->user(),
             $request->validated(),
             (string) $request->header('Idempotency-Key', ''),
+            $request->userAgent(),
         );
 
         return response()->json([
@@ -29,7 +30,7 @@ class CheckoutController extends Controller
 
     public function show(Branch $branch, Sale $sale): JsonResponse
     {
-        $sale->load(['customer', 'items.product', 'items.unit', 'payments', 'receipt']);
+        $sale->load(['customer', 'items.product', 'items.unit', 'payments', 'receipt', 'actor:id,name']);
 
         return response()->json(['data' => $this->payload($sale)]);
     }
@@ -54,6 +55,11 @@ class CheckoutController extends Controller
                 'id' => $sale->customer->id,
                 'name' => $sale->customer->name,
             ] : null,
+            'actor' => $sale->actor ? [
+                'id' => $sale->actor->id,
+                'name' => $sale->actor->name,
+            ] : null,
+            'device' => $sale->device,
             'items' => $sale->items->map(fn ($item) => [
                 'id' => $item->id,
                 'product_id' => $item->product_id,

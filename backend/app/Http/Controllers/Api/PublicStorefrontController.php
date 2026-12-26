@@ -31,12 +31,14 @@ class PublicStorefrontController extends Controller
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
+            'username' => ['required', 'string', 'min:3', 'max:24', 'alpha_dash:ascii', 'unique:users,username'],
             'email' => ['required', 'email', 'max:190', 'unique:users,email'],
             'password' => ['required', 'string', 'min:8', 'max:72', 'confirmed'],
         ]);
 
         $user = User::create([
             'name' => trim($data['name']),
+            'username' => mb_strtolower(trim($data['username'])),
             'email' => mb_strtolower(trim($data['email'])),
             'password' => $data['password'],
             'is_active' => true,
@@ -56,7 +58,11 @@ class PublicStorefrontController extends Controller
     {
         $user = $request->user();
 
-        return response()->json($this->accountData($user));
+        return response()->json($user ? $this->accountData($user) : [
+            'user' => null,
+            'orders' => [],
+            'reservations' => [],
+        ]);
     }
 
     public function logout(Request $request): JsonResponse
@@ -76,7 +82,9 @@ class PublicStorefrontController extends Controller
             'lines.*.product_slug' => ['required', 'string', 'max:180'],
             'lines.*.quantity' => ['required', 'numeric', 'gt:0', 'max:1000000', 'regex:/^\d+(\.\d{1,4})?$/'],
             'phone' => ['nullable', 'string', 'max:40', 'regex:/^[+0-9() .-]+$/'],
-            'address' => ['nullable', 'string', 'max:500'],
+            'fulfilment_type' => ['nullable', 'string', 'in:collection,delivery'],
+            'collection_branch_id' => ['nullable', 'string', 'exists:branches,id'],
+            'address' => ['nullable', 'string', 'max:500', 'required_if:fulfilment_type,delivery'],
             'notes' => ['nullable', 'string', 'max:500'],
         ]);
 
@@ -90,6 +98,21 @@ class PublicStorefrontController extends Controller
         $branch = $this->branch();
         if (! $branch) {
             abort(503, 'No active storefront branch is configured.');
+        }
+
+        $collectionBranch = null;
+        if (($data['fulfilment_type'] ?? 'collection') === 'collection' && ! empty($data['collection_branch_id'])) {
+            $collectionBranch = Branch::query()
+                ->whereKey($data['collection_branch_id'])
+                ->where('status', Branch::STATUS_ACTIVE)
+                ->where('platform_id', $branch->platform_id)
+                ->first();
+
+            if (! $collectionBranch) {
+                throw ValidationException::withMessages([
+                    'collection_branch_id' => 'Choose a branch that is currently open for collection.',
+                ]);
+            }
         }
 
         $customer = $this->customer($branch, $user, $data);
@@ -116,16 +139,19 @@ class PublicStorefrontController extends Controller
         try {
             $sale = $this->checkout->checkout($branch, $user, [
                 'customer_id' => $customer->id,
+                'fulfilment_type' => $data['fulfilment_type'] ?? 'collection',
+                'delivery_address' => $data['address'] ?? null,
+                'collection_branch_id' => $collectionBranch?->id,
                 'lines' => $checkoutLines,
                 'payments' => [],
-            ], $idempotencyKey);
+            ], $idempotencyKey, request()->userAgent());
         } catch (ConflictHttpException $exception) {
             throw ValidationException::withMessages(['lines' => $exception->getMessage()]);
         }
 
         return response()->json([
             'message' => 'Your order has been placed. Pay on collection when you collect your parts.',
-            'order' => $this->orderData($sale->load(['items.product', 'payments', 'receipt'])),
+            'order' => $this->orderData($sale->load(['items.product', 'payments', 'receipt', 'collectionBranch'])),
         ], 201);
     }
 
@@ -137,7 +163,7 @@ class PublicStorefrontController extends Controller
         $orders = Sale::query()
             ->when($branchId, fn (Builder $query): Builder => $query->where('branch_id', $branchId))
             ->where('actor_id', $user->id)
-            ->with(['items.product', 'payments', 'receipt'])
+            ->with(['items.product', 'payments', 'receipt', 'collectionBranch'])
             ->orderByDesc('created_at')
             ->limit(20)
             ->get()
@@ -159,6 +185,7 @@ class PublicStorefrontController extends Controller
             'user' => [
                 'id' => $user->id,
                 'name' => $user->name,
+                'username' => $user->username,
                 'email' => $user->email,
                 'is_active' => $user->is_active,
             ],
@@ -179,6 +206,9 @@ class PublicStorefrontController extends Controller
             'total' => Money::format($sale->total_minor, $sale->currency_code),
             'total_minor' => $sale->total_minor,
             'receipt_number' => $sale->receipt?->receipt_number,
+            'fulfilment_type' => $sale->fulfilment_type,
+            'delivery_address' => $sale->delivery_address,
+            'collection_branch' => $sale->collectionBranch?->name,
             'created_at' => $sale->created_at?->toIso8601String(),
             'items' => $sale->items->map(fn ($item): array => [
                 'name' => $item->product_name,

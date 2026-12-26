@@ -15,6 +15,9 @@ class Sale extends Model
     protected $fillable = [
         'branch_id',
         'customer_id',
+        'fulfilment_type',
+        'delivery_address',
+        'collection_branch_id',
         'voided_at',
         'voided_by',
         'void_reason',
@@ -31,6 +34,7 @@ class Sale extends Model
         'idempotency_key',
         'request_hash',
         'actor_id',
+        'device',
     ];
 
     protected $casts = [
@@ -51,6 +55,11 @@ class Sale extends Model
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class);
+    }
+
+    public function collectionBranch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class, 'collection_branch_id');
     }
 
     public function actor(): BelongsTo

@@ -145,6 +145,28 @@ class DashboardV2Test extends TestCase
         $this->assertSame(1, $data['buckets']['unknown']['product_count']);
         $this->assertSame(1, $data['buckets']['no_stock']['product_count']);
         $this->assertSame('no_movement_history', $data['data_quality']['warnings'][0]['code']);
+        $this->assertCount(1, $data['data_quality']['warnings']);
+        $this->assertStringContainsString('Ageing classification is unavailable for 1 stocked product with no movement history', $data['data_quality']['warnings'][0]['message']);
+    }
+
+    public function test_ageing_warning_is_aggregated_for_many_products_without_movement_history(): void
+    {
+        $this->productWithStock('DASH-AGE-BULK-1', '4');
+        $this->productWithStock('DASH-AGE-BULK-2', '6');
+        $this->productWithStock('DASH-AGE-BULK-3', '10');
+
+        $data = $this->dashboard($this->admin);
+        $ageingWarnings = $data['inventory_intelligence']['ageing']['data_quality']['warnings'];
+        $overallWarnings = array_values(array_filter(
+            $data['data_quality']['warnings'],
+            static fn (array $warning): bool => $warning['code'] === 'no_movement_history',
+        ));
+
+        $this->assertCount(1, $ageingWarnings);
+        $this->assertSame('no_movement_history', $ageingWarnings[0]['code']);
+        $this->assertStringContainsString('Ageing classification is unavailable for 3 stocked products with no movement history', $ageingWarnings[0]['message']);
+        $this->assertStringContainsString('20000 minor units of stock', $ageingWarnings[0]['message']);
+        $this->assertSame($ageingWarnings, $overallWarnings);
     }
 
     public function test_abc_classification_uses_configurable_contribution_and_window(): void

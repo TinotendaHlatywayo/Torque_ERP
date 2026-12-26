@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { EmptyState, ErrorState, LoadingState, PermissionDeniedState } from '@/components/feedback/StateComponents'
+import { MemberPermissionsDialog, RoleCataloguePanel } from '@/components/access/AccessManagement'
 import { useMe } from '@/hooks/useMe'
 import api from '@/lib/api'
 import { apiErrorMessage } from '@/lib/apiErrors'
@@ -26,6 +27,7 @@ export default function UsersPage() {
   const [form, setForm] = useState(emptyForm)
   const [feedback, setFeedback] = useState<Feedback | null>(null)
   const [drafts, setDrafts] = useState<Record<string, { role: string; is_active: boolean }>>({})
+  const [permissionsFor, setPermissionsFor] = useState<Membership | null>(null)
 
   const usersQuery = useQuery({
     queryKey: ['branch-users', branch?.id],
@@ -48,6 +50,7 @@ export default function UsersPage() {
   const refresh = async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ['branch-users', branch?.id] }),
+      queryClient.invalidateQueries({ queryKey: ['branch-roles', branch?.id] }),
       queryClient.invalidateQueries({ queryKey: ['me'] }),
     ])
   }
@@ -304,6 +307,14 @@ export default function UsersPage() {
                             <td className="py-3 text-right space-x-2 whitespace-nowrap">
                               <Button
                                 size="sm"
+                                variant="secondary"
+                                disabled={busy}
+                                onClick={() => setPermissionsFor(membership)}
+                              >
+                                Permissions
+                              </Button>
+                              <Button
+                                size="sm"
                                 variant="outline"
                                 disabled={busy}
                                 onClick={() => updateMutation.mutate({
@@ -339,22 +350,23 @@ export default function UsersPage() {
         </Card>
 
         {rolesQuery.data && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Role catalogue</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="grid gap-3 md:grid-cols-2">
-                {rolesQuery.data.roles.map((role) => (
-                  <div key={role.name} className="rounded-md border p-3">
-                    <div className="font-medium">{role.label}</div>
-                    <p className="text-xs text-muted-foreground">{role.permissions.length} branch permissions</p>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
+          <RoleCataloguePanel
+            branchId={branch.id}
+            roles={rolesQuery.data.roles}
+            permissions={rolesQuery.data.permissions}
+            canManage={canManage}
+            onChanged={refresh}
+          />
         )}
+
+        <MemberPermissionsDialog
+          branchId={branch.id}
+          membership={permissionsFor}
+          permissions={rolesQuery.data?.permissions ?? []}
+          open={permissionsFor !== null}
+          onOpenChange={(open) => { if (!open) setPermissionsFor(null) }}
+          onSaved={refresh}
+        />
       </div>
     </AppShell>
   )

@@ -1,7 +1,7 @@
 <?php
 
 return [
-    'admin_email' => env('SEED_ADMIN_EMAIL', 'admin@tms.com'),
+    'admin_email' => env('SEED_ADMIN_EMAIL', 'sadmin@tms.co.zw'),
     'admin_password' => env('SEED_ADMIN_PASSWORD'),
     'branches' => [
         ['code' => 'TMS-01', 'name' => 'TMS Rusape Main Branch', 'slug' => 'tms-rusape-main'],
@@ -9,8 +9,8 @@ return [
         ['code' => 'TMS-03', 'name' => 'TMS Gweru Main Branch', 'slug' => 'tms-gweru-main'],
     ],
     'branch_admins' => [
-        'tms-rusape-main' => ['email' => env('SEED_RUSAPE_ADMIN_EMAIL', 'admin@rusape.tms.local'), 'password' => env('SEED_RUSAPE_ADMIN_PASSWORD', 'Rusape2026!')],
-        'tms-mutare-main' => ['email' => env('SEED_MUTARE_ADMIN_EMAIL', 'admin@mutare.tms.local'), 'password' => env('SEED_MUTARE_ADMIN_PASSWORD', 'Mutare2026!')],
-        'tms-gweru-main' => ['email' => env('SEED_GWERU_ADMIN_EMAIL', 'admin@gweru.tms.local'), 'password' => env('SEED_GWERU_ADMIN_PASSWORD', 'Gweru2026!')],
+        'tms-rusape-main' => ['email' => env('SEED_RUSAPE_ADMIN_EMAIL', 'radmin@tms.co.zw'), 'password' => env('SEED_RUSAPE_ADMIN_PASSWORD', 'admin123')],
+        'tms-mutare-main' => ['email' => env('SEED_MUTARE_ADMIN_EMAIL', 'madmin@tms.co.zw'), 'password' => env('SEED_MUTARE_ADMIN_PASSWORD', 'Mutare2026!')],
+        'tms-gweru-main' => ['email' => env('SEED_GWERU_ADMIN_EMAIL', 'gadmin@tms.co.zw'), 'password' => env('SEED_GWERU_ADMIN_PASSWORD', 'Gweru2026!')],
     ],
 ];

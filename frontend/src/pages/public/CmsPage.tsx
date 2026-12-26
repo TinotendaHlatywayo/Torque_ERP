@@ -25,6 +25,7 @@ function SectionImage({ section }: { section: CmsSection }) {
       src={imageUrl}
       alt={section.alt ?? ""}
       loading="lazy"
+      decoding="async"
       onError={() => setFailed(true)}
       className="aspect-[16/9] w-full rounded-xl object-cover"
     />

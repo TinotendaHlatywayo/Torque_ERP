@@ -4,8 +4,36 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { EmptyState, ErrorState, LoadingState } from '@/components/feedback/StateComponents'
-import { auditActor, auditBranch, auditDetail, auditSubject, exportAuditLogsCsv, type PaginatedAuditLogs } from '@/lib/audit'
+import {
+  auditActor,
+  auditBranch,
+  auditDetail,
+  auditDetailSections,
+  auditEventLabel,
+  auditSubjectLabel,
+  auditSummary,
+  auditValue,
+  exportAuditLogsCsv,
+  humanizeKey,
+  type PaginatedAuditLogs,
+} from '@/lib/audit'
 import { apiErrorMessage } from '@/lib/apiErrors'
+
+function DetailSection({ title, values }: { title: string; values: Record<string, unknown> }) {
+  return (
+    <section>
+      <p className="mb-1 font-semibold">{title}</p>
+      <dl className="grid gap-1 sm:grid-cols-[minmax(0,140px)_1fr]">
+        {Object.entries(values).map(([key, value]) => (
+          <div key={key} className="contents">
+            <dt className="text-muted-foreground">{humanizeKey(key)}</dt>
+            <dd className="break-words">{auditValue(key, value, values)}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  )
+}
 
 type Props = {
   title: string
@@ -89,17 +117,23 @@ export function AuditLogTable({
                   {logs.map((log) => {
                     const key = String(log.id)
                     const detail = auditDetail(log)
+                    const sections = auditDetailSections(log)
+                    const summary = auditSummary(log)
                     const open = Boolean(expanded[key])
                     return (
                       <tr key={key} className="border-b align-top last:border-0">
-                        <td className="py-3 pr-4 font-medium">{log.event}</td>
+                        <td className="py-3 pr-4">
+                          <div className="font-medium">{auditEventLabel(log.event)}</div>
+                          <div className="text-xs text-muted-foreground">{log.event}</div>
+                        </td>
                         <td className="py-3 pr-4">{auditActor(log)}</td>
-                        <td className="py-3 pr-4">{auditSubject(log)}</td>
+                        <td className="py-3 pr-4">{auditSubjectLabel(log)}</td>
                         <td className="py-3 pr-4">{auditBranch(log)}</td>
                         <td className="py-3 pr-4 whitespace-nowrap">{new Date(log.created_at).toLocaleString()}</td>
                         <td className="py-3">
                           {detail !== undefined ? (
                             <div>
+                              {summary && <p className="mb-2 max-w-md text-xs text-muted-foreground">{summary}</p>}
                               <Button
                                 type="button"
                                 variant="outline"
@@ -108,12 +142,22 @@ export function AuditLogTable({
                                 aria-controls={`audit-detail-${key}`}
                                 onClick={() => setExpanded((c) => ({ ...c, [key]: !c[key] }))}
                               >
-                                {open ? 'Hide' : 'View'}
+                                {open ? 'Hide' : 'Details'}
                               </Button>
                               {open && (
-                                <pre id={`audit-detail-${key}`} className="mt-2 max-w-xl overflow-auto rounded-md bg-muted p-3 text-xs whitespace-pre-wrap break-words">
-                                  {JSON.stringify(detail, null, 2)}
-                                </pre>
+                                <div id={`audit-detail-${key}`} className="mt-2 max-w-xl space-y-3 rounded-md bg-muted p-3 text-xs">
+                                  {sections.before && <DetailSection title="Before" values={sections.before} />}
+                                  {sections.after && <DetailSection title="After" values={sections.after} />}
+                                  {!sections.before && !sections.after && (
+                                    <pre className="overflow-auto whitespace-pre-wrap break-words">{JSON.stringify(detail, null, 2)}</pre>
+                                  )}
+                                  {(sections.before || sections.after) && (
+                                    <details>
+                                      <summary className="cursor-pointer text-muted-foreground">Raw data</summary>
+                                      <pre className="mt-1 overflow-auto whitespace-pre-wrap break-words">{JSON.stringify(detail, null, 2)}</pre>
+                                    </details>
+                                  )}
+                                </div>
                               )}
                             </div>
                           ) : <span className="text-muted-foreground">—</span>}

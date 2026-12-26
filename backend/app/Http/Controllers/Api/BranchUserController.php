@@ -10,6 +10,8 @@ use App\Models\BranchUser;
 use App\Models\User;
 use App\Support\AccessRevocation;
 use App\Support\AuditLogger;
+use App\Support\Permissions;
+use App\Support\RoleCatalogue;
 use App\Support\Roles;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -26,7 +28,7 @@ class BranchUserController extends Controller
 
     public function index(Branch $branch): JsonResponse
     {
-        $roleLabels = Roles::labels();
+        $roleLabels = RoleCatalogue::labels($branch->id);
 
         $memberships = $branch->memberships()
             ->with('user')
@@ -85,6 +87,7 @@ class BranchUserController extends Controller
                 $membership->update([
                     'role' => $data['role'],
                     'permissions' => $data['permissions'] ?? [],
+                    'revoked_permissions' => $data['revoked_permissions'] ?? [],
                     'is_active' => $data['is_active'] ?? true,
                 ]);
             } else {
@@ -93,6 +96,7 @@ class BranchUserController extends Controller
                     'user_id' => $user->id,
                     'role' => $data['role'],
                     'permissions' => $data['permissions'] ?? [],
+                    'revoked_permissions' => $data['revoked_permissions'] ?? [],
                     'is_active' => $data['is_active'] ?? true,
                 ]);
             }
@@ -117,7 +121,7 @@ class BranchUserController extends Controller
         }
 
         return response()->json([
-            'data' => $this->membershipPayload($membership, Roles::labels()),
+            'data' => $this->membershipPayload($membership, RoleCatalogue::labels($branch->id)),
         ], 201);
     }
 
@@ -156,6 +160,23 @@ class BranchUserController extends Controller
                 }
             }
 
+            $isLastActiveAdmin = $target->isAdmin()
+                && $newActive
+                && $memberships->where('is_active', true)->where('role', Roles::ADMIN)->where('id', '!=', $target->id)->count() === 0;
+
+            if ($isLastActiveAdmin) {
+                $rolePermissions = RoleCatalogue::permissions($branch->id, $newRole);
+                $granted = array_key_exists('permissions', $data) ? $data['permissions'] : ($target->permissions ?? []);
+                $revoked = array_key_exists('revoked_permissions', $data) ? $data['revoked_permissions'] : ($target->revoked_permissions ?? []);
+                $effective = array_diff(array_unique(array_merge($rolePermissions, $granted)), $revoked);
+
+                if (! in_array(Permissions::BRANCH_USERS_MANAGE, $effective, true)) {
+                    throw ValidationException::withMessages([
+                        'permissions' => 'The last active administrator must keep the permission to manage users.',
+                    ]);
+                }
+            }
+
             $before = $this->membershipSnapshot($target);
 
             $target->update([
@@ -163,6 +184,9 @@ class BranchUserController extends Controller
                 'permissions' => array_key_exists('permissions', $data)
                     ? $data['permissions']
                     : ($target->permissions ?? []),
+                'revoked_permissions' => array_key_exists('revoked_permissions', $data)
+                    ? $data['revoked_permissions']
+                    : ($target->revoked_permissions ?? []),
                 'is_active' => $newActive,
             ]);
 
@@ -184,7 +208,7 @@ class BranchUserController extends Controller
         $this->revocation->revokeIfNoBranchAccess($updated->user);
 
         return response()->json([
-            'data' => $this->membershipPayload($updated, Roles::labels()),
+            'data' => $this->membershipPayload($updated, RoleCatalogue::labels($branch->id)),
         ]);
     }
 
@@ -255,6 +279,8 @@ class BranchUserController extends Controller
             'role' => $membership->role,
             'role_label' => $roleLabels[$membership->role] ?? $membership->role,
             'permissions' => $membership->permissions ?? [],
+            'revoked_permissions' => $membership->revoked_permissions ?? [],
+            'role_permissions' => $membership->rolePermissions(),
             'effective_permissions' => $membership->effectivePermissions(),
             'is_active' => $membership->is_active,
             'created_at' => $membership->created_at?->toIso8601String(),
@@ -275,6 +301,7 @@ class BranchUserController extends Controller
             'user_id' => $membership->user_id,
             'role' => $membership->role,
             'permissions' => $membership->permissions ?? [],
+            'revoked_permissions' => $membership->revoked_permissions ?? [],
             'is_active' => $membership->is_active,
             'deleted_at' => $membership->deleted_at?->toIso8601String(),
         ];

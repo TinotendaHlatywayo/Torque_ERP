@@ -40,8 +40,12 @@ export default function AccountPage() {
   return (
     <PublicShell>
       <div className="mx-auto w-full max-w-6xl px-5 py-10 sm:px-6 lg:px-8 lg:py-14">
-        <p className="text-xs font-bold uppercase tracking-[0.2em] text-brand-green-deep">Customer account</p>
-        <h1 className="mt-2 text-3xl font-black tracking-tight text-brand-ink sm:text-4xl">{text('account_heading', 'My account')}</h1>
+        <div className="relative overflow-hidden rounded-3xl border border-brand-line/70 bg-gradient-to-br from-white via-white to-brand-green/[0.05] p-6 shadow-sm sm:p-8">
+          <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-brand-green/[0.06] blur-3xl" />
+          <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-brand-green-deep">Customer account</p>
+          <h1 className="mt-2 font-display text-4xl font-bold tracking-tight text-brand-ink sm:text-5xl">{text('account_heading', 'My account')}</h1>
+          <p className="mt-2 max-w-2xl text-sm text-brand-muted">Manage your orders, reservations, and account details in one place.</p>
+        </div>
 
         {accountQuery.isPending && <p className="mt-8 text-sm text-brand-ink/70">Loading your account...</p>}
 
@@ -66,11 +70,12 @@ export default function AccountPage() {
           </div>
         )}
 
-        {accountQuery.data && (
+        {accountQuery.data?.user && (
           <div className="mt-8 space-y-10">
             <Reveal className="flex flex-col gap-4 rounded-2xl border border-brand-ink/10 bg-white p-6 shadow-sm sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <p className="text-xl font-black text-brand-ink">{accountQuery.data.user.name}</p>
+                {accountQuery.data.user.username ? <p className="mt-0.5 text-sm font-semibold text-brand-green-deep">@{accountQuery.data.user.username}</p> : null}
                 <p className="mt-1 text-sm text-brand-ink/70">{accountQuery.data.user.email}</p>
               </div>
               <div className="flex flex-wrap gap-3">

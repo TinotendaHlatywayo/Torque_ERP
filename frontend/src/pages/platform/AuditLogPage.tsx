@@ -20,11 +20,11 @@ export default function PlatformAuditLogPage() {
     enabled: canView,
   })
 
-  if (meQuery.isLoading) return <div className="min-h-screen bg-background p-8"><LoadingState text="Loading platform access..." /></div>
-  if (!meQuery.data || !canView) return <div className="min-h-screen bg-background p-8"><PermissionDeniedState description="You do not have platform audit access." /></div>
+  if (meQuery.isLoading) return <div className="min-h-screen bg-background p-5"><LoadingState text="Loading platform access..." /></div>
+  if (!meQuery.data || !canView) return <div className="min-h-screen bg-background p-5"><PermissionDeniedState description="You do not have platform audit access." /></div>
 
   return (
-    <div className="min-h-screen bg-background p-8">
+    <div className="min-h-screen bg-background p-5">
       <div className="max-w-7xl mx-auto">
         <AuditLogTable
           title="Platform audit log"

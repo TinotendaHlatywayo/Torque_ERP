@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\AssetController;
 use App\Http\Controllers\Api\AttendanceController;
 use App\Http\Controllers\Api\AuditLogController;
+use App\Http\Controllers\Api\BranchAnalyticsController;
 use App\Http\Controllers\Api\BranchRoleController;
 use App\Http\Controllers\Api\BranchUserController;
 use App\Http\Controllers\Api\CatalogueImportController;
@@ -33,6 +34,7 @@ use App\Http\Controllers\Api\MeController;
 use App\Http\Controllers\Api\MoneyMovementController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\PaymentAccountController;
+use App\Http\Controllers\Api\PaymentMethodController;
 use App\Http\Controllers\Api\PaynowResultController;
 use App\Http\Controllers\Api\PayrollAdjustmentController;
 use App\Http\Controllers\Api\PayrollEmployeeController;
@@ -43,11 +45,13 @@ use App\Http\Controllers\Api\PayrollRunController;
 use App\Http\Controllers\Api\PayrollStatutoryRuleController;
 use App\Http\Controllers\Api\PayslipController;
 use App\Http\Controllers\Api\PlatformAccessController;
+use App\Http\Controllers\Api\PlatformAnalyticsController;
 use App\Http\Controllers\Api\PlatformBranchController;
 use App\Http\Controllers\Api\PlatformBranchSessionController;
 use App\Http\Controllers\Api\PlatformReportController;
 use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\ProductConversionController;
+use App\Http\Controllers\Api\ProductImportController;
 use App\Http\Controllers\Api\ProductUnitController;
 use App\Http\Controllers\Api\PublicSiteController;
 use App\Http\Controllers\Api\PublicStorefrontController;
@@ -81,6 +85,8 @@ Route::post('/paynow/result', PaynowResultController::class)->middleware('thrott
 Route::prefix('/public')->group(function () {
     Route::middleware('throttle:60,1')->group(function () {
         Route::get('/site', [PublicSiteController::class, 'site'])->name('public.site');
+        Route::get('/branches', [PublicSiteController::class, 'branches'])->name('public.site.branches');
+        Route::get('/vehicle-options', [PublicSiteController::class, 'vehicleOptions'])->name('public.site.vehicle-options');
         Route::get('/products', [PublicSiteController::class, 'products'])->name('public.site.products');
         Route::get('/products/{publicSlug}', [PublicSiteController::class, 'product'])
             ->where('publicSlug', '[a-z0-9-]+')->name('public.site.product');
@@ -102,8 +108,9 @@ Route::prefix('/public')->group(function () {
     Route::post('/register', [PublicStorefrontController::class, 'register'])
         ->middleware('throttle:5,1')->name('public.storefront.register');
 
+    Route::get('/account', [PublicStorefrontController::class, 'account'])->name('public.storefront.account');
+
     Route::middleware('auth:sanctum')->group(function (): void {
-        Route::get('/account', [PublicStorefrontController::class, 'account'])->name('public.storefront.account');
         Route::post('/logout', [PublicStorefrontController::class, 'logout'])->name('public.storefront.logout');
         Route::post('/checkout', [PublicStorefrontController::class, 'checkout'])
             ->middleware('throttle:10,1')->name('public.storefront.checkout');
@@ -131,6 +138,12 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
                 ->middleware('branch.permission:branch.users.manage');
             Route::get('/roles', [BranchRoleController::class, 'index'])
                 ->middleware('branch.permission:branch.roles.view');
+            Route::post('/roles', [BranchRoleController::class, 'store'])
+                ->middleware('branch.permission:branch.users.manage');
+            Route::patch('/roles/{role}', [BranchRoleController::class, 'update'])
+                ->middleware('branch.permission:branch.users.manage');
+            Route::delete('/roles/{role}', [BranchRoleController::class, 'destroy'])
+                ->middleware('branch.permission:branch.users.manage');
 
             Route::get('/categories', [CategoryController::class, 'index'])
                 ->middleware('branch.permission:branch.inventory.view');
@@ -153,6 +166,8 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
             Route::get('/products', [ProductController::class, 'index'])
                 ->middleware('branch.permission:branch.inventory.view');
             Route::post('/products', [ProductController::class, 'store'])
+                ->middleware('branch.permission:branch.inventory.manage');
+            Route::post('/products/import', [ProductImportController::class, 'store'])
                 ->middleware('branch.permission:branch.inventory.manage');
             Route::get('/products/{product}', [ProductController::class, 'show'])
                 ->middleware('branch.permission:branch.inventory.view');
@@ -456,11 +471,19 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
 
             Route::get('/finance/metrics', [FinanceMetricsController::class, 'metrics'])
                 ->middleware('branch.permission:branch.finance.view');
+            Route::get('/analytics/financial', [BranchAnalyticsController::class, 'financial'])
+                ->middleware('branch.permission:branch.finance.view');
+            Route::get('/analytics/revenue-forecast', [BranchAnalyticsController::class, 'revenueForecast'])
+                ->middleware('branch.permission:branch.finance.view');
             Route::get('/dashboard/v2', [DashboardMetricsController::class, 'show']);
             Route::post('/sync/upload', [SyncController::class, 'upload'])
                 ->middleware('branch.permission:branch.sales.create');
             Route::get('/sync/status', [SyncController::class, 'status'])
                 ->middleware('branch.permission:branch.sales.view');
+            Route::get('/payment-methods', [PaymentMethodController::class, 'index'])
+                ->middleware('branch.permission:branch.sales.view');
+            Route::patch('/payment-methods', [PaymentMethodController::class, 'update'])
+                ->middleware('branch.permission:branch.settings.manage');
             Route::get('/settings', [SettingController::class, 'branchIndex'])
                 ->middleware('branch.permission:branch.settings.view');
             Route::patch('/settings', [SettingController::class, 'branchUpdate'])
@@ -579,6 +602,8 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::put('/site-content', [CmsSiteContentController::class, 'update'])->name('site-content.update');
         Route::post('/site-content/publish', [CmsSiteContentController::class, 'publish'])->name('site-content.publish');
     });
+    Route::get('/platforms/{platform}/analytics/revenue-forecast', [PlatformAnalyticsController::class, 'revenueForecast'])
+        ->middleware('platform.permission:platform.reports.view');
     Route::get('/platforms/{platform}/reports/branches', [PlatformReportController::class, 'branchComparison'])
         ->middleware('platform.permission:platform.reports.view');
     Route::post('/platforms/{platform}/reports/export', [PlatformReportController::class, 'export'])
@@ -592,8 +617,11 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
 
     Route::get('/platform/branches', [PlatformBranchController::class, 'index'])
         ->middleware('platform.permission:platform.branches.view');
-    Route::post('/platform/branches', [PlatformBranchController::class, 'store'])
-        ->middleware('platform.permission:platform.branches.manage');
+            Route::post('/platform/branches', [PlatformBranchController::class, 'store'])
+                ->middleware('platform.permission:platform.branches.manage');
+            Route::patch('/platform/branches/{branch}', [PlatformBranchController::class, 'update'])
+                ->middleware('platform.permission:platform.branches.manage');
+
     Route::patch('/platform/branches/{branch}/approve', [PlatformBranchController::class, 'approve'])
         ->middleware('platform.permission:platform.branches.manage');
     Route::patch('/platform/branches/{branch}/suspend', [PlatformBranchController::class, 'suspend'])

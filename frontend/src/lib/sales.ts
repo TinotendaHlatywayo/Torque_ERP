@@ -21,6 +21,8 @@ export type SaleItem = {
   tax_minor: number
   total_minor: number
   currency_code: string
+  public_image_url?: string | null
+  public_image_alt?: string | null
 }
 
 export type SaleSummary = {
@@ -35,6 +37,8 @@ export type SaleSummary = {
   total_minor: number
   paid_minor: number
   customer: { id: string; name: string } | null
+  actor: { id: number; name: string } | null
+  device: string | null
   receipt: { id: string; receipt_number: string } | null
   items_count: number
   created_at: string | null
@@ -54,6 +58,8 @@ export type SaleDetail = {
   voided_at?: string | null
   void_reason?: string | null
   customer: { id: string; name: string } | null
+  actor: { id: number; name: string } | null
+  device: string | null
   items: SaleItem[]
   payments: SalePayment[]
   receipt: { id: string; receipt_number: string; issued_at?: string | null } | null

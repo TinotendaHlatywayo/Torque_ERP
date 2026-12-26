@@ -21,13 +21,14 @@ class Branch extends Model
 
     public const STATUS_ARCHIVED = 'archived';
 
-    protected $fillable = ['platform_id', 'name', 'code', 'slug', 'status', 'timezone', 'currency_code', 'host', 'settings', 'approved_at', 'approved_by', 'suspended_at', 'suspended_by', 'suspension_reason', 'archived_at'];
+    protected $fillable = ['platform_id', 'name', 'code', 'slug', 'status', 'timezone', 'currency_code', 'host', 'settings', 'approved_at', 'approved_by', 'suspended_at', 'suspended_by', 'suspension_reason', 'archived_at', 'demo_seeded_at'];
 
     protected $casts = [
         'settings' => 'array',
         'approved_at' => 'datetime',
         'suspended_at' => 'datetime',
         'archived_at' => 'datetime',
+        'demo_seeded_at' => 'datetime',
     ];
 
     public function platform(): BelongsTo

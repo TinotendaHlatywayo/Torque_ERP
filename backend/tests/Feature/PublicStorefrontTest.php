@@ -130,6 +130,45 @@ class PublicStorefrontTest extends TestCase
             ->assertJsonPath('orders.0.sale_number', $sale->sale_number);
     }
 
+    public function test_customer_can_choose_a_collection_branch(): void
+    {
+        $customer = User::factory()->create(['email' => 'collect@example.com']);
+        $collection = $this->branch($this->branch->platform, 'COL');
+        $collection->update(['status' => Branch::STATUS_ACTIVE]);
+
+        $response = $this->withAuthToken($customer)
+            ->withHeader('Idempotency-Key', (string) Str::uuid())
+            ->postJson('/api/public/checkout', [
+                'lines' => [['product_slug' => 'air-filter', 'quantity' => '1']],
+                'fulfilment_type' => 'collection',
+                'collection_branch_id' => $collection->id,
+            ])->assertCreated()
+            ->assertJsonPath('order.collection_branch', $collection->name);
+
+        $this->assertDatabaseHas('sales', [
+            'id' => $response->json('order.id'),
+            'collection_branch_id' => $collection->id,
+        ]);
+    }
+
+    public function test_checkout_rejects_a_collection_branch_from_another_platform(): void
+    {
+        $customer = User::factory()->create(['email' => 'collect-other@example.com']);
+        $otherPlatform = Platform::create(['name' => 'Other', 'slug' => 'other-'.uniqid(), 'currency_code' => 'USD']);
+        $otherBranch = $this->branch($otherPlatform, 'OTH');
+        $otherBranch->update(['status' => Branch::STATUS_ACTIVE]);
+
+        $this->withAuthToken($customer)
+            ->withHeader('Idempotency-Key', (string) Str::uuid())
+            ->postJson('/api/public/checkout', [
+                'lines' => [['product_slug' => 'air-filter', 'quantity' => '1']],
+                'fulfilment_type' => 'collection',
+                'collection_branch_id' => $otherBranch->id,
+            ])->assertUnprocessable();
+
+        $this->assertSame(0, Sale::count());
+    }
+
     public function test_checkout_requires_authentication_and_available_stock(): void
     {
         $this->withHeader('Idempotency-Key', (string) Str::uuid())

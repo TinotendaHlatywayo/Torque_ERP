@@ -26,6 +26,8 @@ use App\Models\PayrollPeriod;
 use App\Models\PayrollRun;
 use App\Models\PayrollStatutoryRule;
 use App\Models\Product;
+use App\Models\ProductFitment;
+use App\Models\ProductOemRef;
 use App\Models\ProductUnit;
 use App\Models\SalaryGrade;
 use App\Models\Sale;
@@ -62,6 +64,7 @@ use App\Support\StockTransferService;
 use App\Support\TaskService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -81,7 +84,12 @@ class DemoController extends Controller
         DB::transaction(function () use ($branch): void {
             $actor = $this->resolveActor($branch, true);
             $this->seedBranch($branch, $actor);
+            $branch->forceFill(['demo_seeded_at' => now()])->save();
         });
+
+        if (! app()->environment('testing') && is_file(database_path('seeders/data/taziva_catalogue.json'))) {
+            Artisan::call('catalogue:import', ['--apply' => true, '--hide-others' => true]);
+        }
 
         return response()->json([
             'success' => true,
@@ -112,6 +120,7 @@ class DemoController extends Controller
 
         DB::transaction(function () use ($branch): void {
             $this->wipeBranch($branch);
+            $branch->forceFill(['demo_seeded_at' => null])->save();
         });
 
         return response()->json([
@@ -278,11 +287,11 @@ class DemoController extends Controller
                 'name' => 'Brake Pad Set',
                 'slug' => 'brake-pad-set',
                 'description' => 'Quiet, dependable brake pads for daily commutes and fleet vehicles.',
-                'image' => '/images/products/brake-pad-set.jpg',
+                'image' => '/images/products/brake-pad-set.webp',
                 'image_alt' => 'Photo of a brake pad set',
                 'category' => 'Brakes',
                 'unit' => $set,
-                'price' => 4500,
+                'price' => 3850,
                 'stock' => '12',
             ],
             [
@@ -290,11 +299,11 @@ class DemoController extends Controller
                 'name' => 'Oil Filter',
                 'slug' => 'oil-filter',
                 'description' => 'High-filtration oil filter that protects engines between service intervals.',
-                'image' => '/images/products/oil-filter.jpg',
+                'image' => '/images/products/oil-filter.webp',
                 'image_alt' => 'Photo of an oil filter',
                 'category' => 'Filters',
                 'unit' => $piece,
-                'price' => 1250,
+                'price' => 975,
                 'stock' => '24',
             ],
             [
@@ -302,11 +311,11 @@ class DemoController extends Controller
                 'name' => 'Spark Plugs (4 Pack)',
                 'slug' => 'spark-plugs-4-pack',
                 'description' => 'Four reliable spark plugs for smooth starting and efficient combustion.',
-                'image' => '/images/products/spark-plugs-4-pack.jpg',
+                'image' => '/images/products/spark-plugs-4-pack.webp',
                 'image_alt' => 'Photo of four spark plugs',
                 'category' => 'Electrical',
                 'unit' => $set,
-                'price' => 2400,
+                'price' => 1850,
                 'stock' => '18',
             ],
             [
@@ -314,11 +323,11 @@ class DemoController extends Controller
                 'name' => 'Air Filter',
                 'slug' => 'air-filter',
                 'description' => 'Clean airflow filter that helps maintain engine performance and economy.',
-                'image' => '/images/products/air-filter.jpg',
+                'image' => '/images/products/air-filter.webp',
                 'image_alt' => 'Photo of an air filter',
                 'category' => 'Filters',
                 'unit' => $piece,
-                'price' => 1800,
+                'price' => 1450,
                 'stock' => '20',
             ],
             [
@@ -326,20 +335,242 @@ class DemoController extends Controller
                 'name' => 'Shock Absorber',
                 'slug' => 'shock-absorber',
                 'description' => 'Durable front shock absorber for stable handling on rough roads.',
-                'image' => '/images/products/shock-absorber.jpg',
+                'image' => '/images/products/shock-absorber.webp',
                 'image_alt' => 'Photo of a shock absorber',
                 'category' => 'Suspension',
                 'unit' => $piece,
-                'price' => 8500,
+                'price' => 6500,
                 'stock' => '8',
+            ],
+            [
+                'sku' => 'BP-204',
+                'name' => 'Rear Brake Pad Set',
+                'slug' => 'rear-brake-pad-set',
+                'description' => 'Rear axle brake pads with consistent stopping power for passenger cars.',
+                'image' => '/images/products/brake-pad-set.webp',
+                'image_alt' => 'Photo of a brake pad set',
+                'category' => 'Brakes',
+                'unit' => $set,
+                'price' => 3450,
+                'stock' => '10',
+            ],
+            [
+                'sku' => 'AF-220',
+                'name' => 'Heavy Duty Air Filter',
+                'slug' => 'heavy-duty-air-filter',
+                'description' => 'High-capacity air filter for dusty roads and commercial vehicles.',
+                'image' => '/images/products/air-filter.webp',
+                'image_alt' => 'Photo of an air filter',
+                'category' => 'Filters',
+                'unit' => $piece,
+                'price' => 1650,
+                'stock' => '14',
+            ],
+            [
+                'sku' => 'OF-330',
+                'name' => 'Diesel Oil Filter',
+                'slug' => 'diesel-oil-filter',
+                'description' => 'Oil filter built for diesel engines and long service intervals.',
+                'image' => '/images/products/oil-filter.webp',
+                'image_alt' => 'Photo of an oil filter',
+                'category' => 'Filters',
+                'unit' => $piece,
+                'price' => 1120,
+                'stock' => '16',
+            ],
+            [
+                'sku' => 'SP-1',
+                'name' => 'Iridium Spark Plug',
+                'slug' => 'iridium-spark-plug',
+                'description' => 'Single iridium spark plug for a stronger spark and smoother idle.',
+                'image' => '/images/products/spark-plugs-4-pack.webp',
+                'image_alt' => 'Photo of spark plugs',
+                'category' => 'Electrical',
+                'unit' => $piece,
+                'price' => 850,
+                'stock' => '30',
+            ],
+            [
+                'sku' => 'SA-495',
+                'name' => 'Rear Shock Absorber',
+                'slug' => 'rear-shock-absorber',
+                'description' => 'Rear shock absorber that steadies the ride over rough roads.',
+                'image' => '/images/products/shock-absorber.webp',
+                'image_alt' => 'Photo of a shock absorber',
+                'category' => 'Suspension',
+                'unit' => $piece,
+                'price' => 5900,
+                'stock' => '7',
+            ],
+            [
+                'sku' => 'BP-310',
+                'name' => 'Ceramic Brake Pad Set',
+                'slug' => 'ceramic-brake-pad-set',
+                'description' => 'Low-dust ceramic pads for quieter braking and longer life.',
+                'image' => '/images/products/brake-pad-set.webp',
+                'image_alt' => 'Photo of a brake pad set',
+                'category' => 'Brakes',
+                'unit' => $set,
+                'price' => 4200,
+                'stock' => '9',
+            ],
+            [
+                'sku' => 'AF-300',
+                'name' => 'Performance Air Filter',
+                'slug' => 'performance-air-filter',
+                'description' => 'Washable high-flow air filter for improved breathing and economy.',
+                'image' => '/images/products/air-filter.webp',
+                'image_alt' => 'Photo of an air filter',
+                'category' => 'Filters',
+                'unit' => $piece,
+                'price' => 2100,
+                'stock' => '11',
+            ],
+            [
+                'sku' => 'BP-105',
+                'name' => 'Front Brake Pad Set',
+                'slug' => 'front-brake-pad-set',
+                'description' => 'Front axle brake pads with steady pedal feel for everyday driving.',
+                'image' => '/images/products/brake-pad-set.webp',
+                'image_alt' => 'Photo of a brake pad set',
+                'category' => 'Brakes',
+                'unit' => $set,
+                'price' => 3650,
+                'stock' => '15',
+            ],
+            [
+                'sku' => 'AF-140',
+                'name' => 'Panel Air Filter',
+                'slug' => 'panel-air-filter',
+                'description' => 'Flat panel air filter that keeps intake air clean on petrol engines.',
+                'image' => '/images/products/air-filter.webp',
+                'image_alt' => 'Photo of an air filter',
+                'category' => 'Filters',
+                'unit' => $piece,
+                'price' => 1550,
+                'stock' => '22',
+            ],
+            [
+                'sku' => 'OF-215',
+                'name' => 'Heavy Duty Oil Filter',
+                'slug' => 'heavy-duty-oil-filter',
+                'description' => 'Reinforced oil filter for high-mileage engines and fleet service.',
+                'image' => '/images/products/oil-filter.webp',
+                'image_alt' => 'Photo of an oil filter',
+                'category' => 'Filters',
+                'unit' => $piece,
+                'price' => 1250,
+                'stock' => '18',
+            ],
+            [
+                'sku' => 'SP-2',
+                'name' => 'Platinum Spark Plug',
+                'slug' => 'platinum-spark-plug',
+                'description' => 'Single platinum plug for reliable ignition and a longer service life.',
+                'image' => '/images/products/spark-plugs-4-pack.webp',
+                'image_alt' => 'Photo of spark plugs',
+                'category' => 'Electrical',
+                'unit' => $piece,
+                'price' => 950,
+                'stock' => '26',
+            ],
+            [
+                'sku' => 'SA-491',
+                'name' => 'Front Shock Absorber',
+                'slug' => 'front-shock-absorber',
+                'description' => 'Front shock absorber tuned for load carrying and rough roads.',
+                'image' => '/images/products/shock-absorber.webp',
+                'image_alt' => 'Photo of a shock absorber',
+                'category' => 'Suspension',
+                'unit' => $piece,
+                'price' => 6800,
+                'stock' => '8',
+            ],
+            [
+                'sku' => 'BP-410',
+                'name' => 'Premium Brake Pad Set',
+                'slug' => 'premium-brake-pad-set',
+                'description' => 'Premium compound pads for heavy vehicles and demanding routes.',
+                'image' => '/images/products/brake-pad-set.webp',
+                'image_alt' => 'Photo of a brake pad set',
+                'category' => 'Brakes',
+                'unit' => $set,
+                'price' => 5100,
+                'stock' => '6',
+            ],
+            [
+                'sku' => 'AF-150',
+                'name' => 'Sport Air Filter',
+                'slug' => 'sport-air-filter',
+                'description' => 'High-flow air filter for improved breathing and throttle response.',
+                'image' => '/images/products/air-filter.webp',
+                'image_alt' => 'Photo of an air filter',
+                'category' => 'Filters',
+                'unit' => $piece,
+                'price' => 1900,
+                'stock' => '13',
+            ],
+            [
+                'sku' => 'OF-340',
+                'name' => 'Diesel Turbo Oil Filter',
+                'slug' => 'diesel-turbo-oil-filter',
+                'description' => 'Oil filter built for turbo diesel engines and dusty conditions.',
+                'image' => '/images/products/oil-filter.webp',
+                'image_alt' => 'Photo of an oil filter',
+                'category' => 'Filters',
+                'unit' => $piece,
+                'price' => 1380,
+                'stock' => '17',
             ],
         ];
 
-        $products = [];
+        $extraParts = [
+            ['BP-501', 'Front Brake Pad Set - Heavy Duty', 'front-brake-pad-set-heavy-duty', 'Brakes', 'set', 4500, '18', 'brake-pad-set.jpg', 'Long-life front pads for heavy loads and fleet use.'],
+            ['BP-502', 'Rear Brake Pad Set - Ceramic', 'rear-brake-pad-set-ceramic', 'Brakes', 'set', 4100, '16', 'brake-pad-set.jpg', 'Low-dust ceramic rear pads for quiet braking.'],
+            ['AF-201', 'Air Filter - Compact', 'air-filter-compact', 'Filters', 'piece', 1300, '25', 'air-filter.jpg', 'Compact panel filter for small petrol engines.'],
+            ['AF-202', 'Air Filter - Diesel', 'air-filter-diesel', 'Filters', 'piece', 1750, '21', 'air-filter.jpg', 'High-capacity filter for diesel intake systems.'],
+            ['OF-401', 'Oil Filter - Petrol', 'oil-filter-petrol', 'Filters', 'piece', 1050, '28', 'oil-filter.jpg', 'Oil filter for everyday petrol engines.'],
+            ['OF-402', 'Oil Filter - Compact', 'oil-filter-compact', 'Filters', 'piece', 980, '30', 'oil-filter.jpg', 'Short-body oil filter for compact engine bays.'],
+            ['SP-3', 'Spark Plug - Iridium Set', 'spark-plug-iridium-set', 'Electrical', 'set', 2400, '14', 'spark-plugs-4-pack.jpg', 'Four iridium plugs for a stronger, smoother spark.'],
+            ['SP-5', 'Spark Plug - Standard', 'spark-plug-standard', 'Electrical', 'piece', 600, '40', 'spark-plugs-4-pack.jpg', 'Standard copper plug for routine servicing.'],
+            ['SA-501', 'Shock Absorber - Rear Heavy Duty', 'shock-absorber-rear-heavy-duty', 'Suspension', 'piece', 7200, '9', 'shock-absorber.jpg', 'Rear shock for loaded vehicles and rough roads.'],
+            ['SA-502', 'Shock Absorber - Front Comfort', 'shock-absorber-front-comfort', 'Suspension', 'piece', 6100, '11', 'shock-absorber.jpg', 'Front shock tuned for a comfortable ride.'],
+            ['BR-601', 'Brake Disc - Front Pair', 'brake-disc-front-pair', 'Brakes', 'set', 8900, '7', 'brake-pad-set.jpg', 'Front brake discs matched as a pair.'],
+            ['BR-602', 'Brake Disc - Rear Pair', 'brake-disc-rear-pair', 'Brakes', 'set', 7600, '8', 'brake-pad-set.jpg', 'Rear brake discs matched as a pair.'],
+            ['CL-701', 'Clutch Kit', 'clutch-kit', 'Transmission', 'set', 12500, '5', 'shock-absorber.jpg', 'Clutch disc, pressure plate and release bearing kit.'],
+            ['BT-801', 'Battery 12V 60Ah', 'battery-12v-60ah', 'Batteries', 'piece', 9800, '6', 'oil-filter.jpg', 'Maintenance-free starting battery for cars and light trucks.'],
+            ['LB-901', 'Engine Oil 5W-30 5L', 'engine-oil-5w-30-5l', 'Lubricants', 'piece', 4200, '20', 'oil-filter.jpg', 'Five-litre pack of 5W-30 engine oil.'],
+            ['LB-902', 'Brake Fluid DOT 4', 'brake-fluid-dot-4', 'Lubricants', 'piece', 950, '24', 'oil-filter.jpg', 'DOT 4 brake fluid for hydraulic brake systems.'],
+        ];
+
+        foreach ($extraParts as [$sku, $name, $slug, $category, $unitKind, $price, $stock, $image, $description]) {
+            $definitions[] = [
+                'sku' => $sku,
+                'name' => $name,
+                'slug' => $slug,
+                'description' => $description,
+                'image' => '/images/products/'.$image,
+                'image_alt' => 'Photo of '.mb_strtolower($name),
+                'category' => $category,
+                'unit' => $unitKind === 'set' ? $set : $piece,
+                'price' => $price,
+                'stock' => $stock,
+            ];
+        }
 
         foreach ($definitions as $definition) {
+            $family = match (true) {
+                str_starts_with($definition['sku'], 'AF-') => 'Air Filter',
+                str_starts_with($definition['sku'], 'OF-') => 'Oil Filter',
+                str_starts_with($definition['sku'], 'BR-') => 'Brake Disc',
+                str_starts_with($definition['sku'], 'BP-') => 'Brake Pad Set',
+                default => null,
+            };
+
             $attributes = [
                 'name' => $definition['name'],
+                'family_name' => $family,
+                'family_slug' => $family !== null ? Str::slug($family) : null,
                 'base_unit_id' => $definition['unit']->id,
                 'category_id' => $categoryId($definition['category']),
                 'selling_price_minor' => $definition['price'],
@@ -391,14 +622,73 @@ class DemoController extends Controller
             [
                 'branch_id' => $branch->id,
                 'conversion_factor' => '12',
-                'selling_price_minor' => 14000,
+                'selling_price_minor' => 11700,
                 'is_active' => true,
             ],
         );
 
         $this->seedDestinationProduct($destination);
+        $this->seedFitments($branch, $products);
 
         return $products;
+    }
+
+    /**
+     * @param  array<string, Product>  $products
+     */
+    private function seedFitments(Branch $branch, array $products): void
+    {
+        $vehicles = [
+            ['Toyota', 'Corolla', '2005', '2018', '1.8 Petrol'],
+            ['Toyota', 'Hilux', '2008', '2020', '2.4 Diesel'],
+            ['Nissan', 'NP300', '2010', '2022', '2.5 Diesel'],
+            ['Mazda', 'BT-50', '2011', '2020', '3.2 Diesel'],
+            ['Honda', 'Civic', '2006', '2019', '1.8 Petrol'],
+            ['Isuzu', 'D-Max', '2007', '2021', '3.0 Diesel'],
+            ['Ford', 'Ranger', '2012', '2022', '2.2 Diesel'],
+            ['Volkswagen', 'Polo', '2005', '2018', '1.4 Petrol'],
+            ['Hyundai', 'i20', '2010', '2020', '1.4 Petrol'],
+            ['Mitsubishi', 'L200', '2009', '2019', '2.4 Diesel'],
+        ];
+
+        $index = 0;
+
+        foreach ($products as $sku => $product) {
+            foreach ([$vehicles[$index % count($vehicles)], $vehicles[($index + 3) % count($vehicles)]] as [$make, $model, $from, $to, $engine]) {
+                ProductFitment::firstOrCreate(
+                    [
+                        'branch_id' => $branch->id,
+                        'product_id' => $product->id,
+                        'make' => $make,
+                        'model' => $model,
+                        'year_from' => $from,
+                        'year_to' => $to,
+                        'engine' => $engine,
+                        'source_ref' => "demo:{$sku}:{$make}:{$model}",
+                    ],
+                    [
+                        'source' => 'demo-seed',
+                        'verified' => 'verified',
+                    ],
+                );
+            }
+
+            ProductOemRef::firstOrCreate(
+                [
+                    'branch_id' => $branch->id,
+                    'product_id' => $product->id,
+                    'oem_number' => $sku,
+                    'source_ref' => "demo:oem:{$sku}",
+                ],
+                [
+                    'brand' => $product->category?->name,
+                    'source' => 'demo-seed',
+                    'verified' => 'verified',
+                ],
+            );
+
+            $index++;
+        }
     }
 
     private function seedDestinationProduct(Branch $destination): void
@@ -419,7 +709,7 @@ class DemoController extends Controller
                 'name' => 'Demo Transfer Receiver',
                 'base_unit_id' => $unit->id,
                 'category_id' => $category->id,
-                'selling_price_minor' => 1000,
+                'selling_price_minor' => 1500,
                 'currency_code' => $destination->currency_code,
                 'track_stock' => true,
                 'is_active' => true,
@@ -593,6 +883,21 @@ class DemoController extends Controller
                 'key' => 'three',
                 'customer' => 'RUSAPE-FLEET',
                 'lines' => ['BP-104' => '1', 'SA-490' => '2', 'OF-210' => '1'],
+            ],
+            [
+                'key' => 'four',
+                'customer' => 'MAYA',
+                'lines' => ['BP-204' => '1', 'AF-220' => '1', 'OF-330' => '1', 'SP-1' => '1', 'SA-495' => '1', 'BP-310' => '1', 'AF-300' => '1'],
+            ],
+            [
+                'key' => 'five',
+                'customer' => 'TINO',
+                'lines' => ['BP-105' => '1', 'AF-140' => '1', 'OF-215' => '1', 'SP-2' => '1', 'SA-491' => '1', 'BP-410' => '1', 'AF-150' => '1', 'OF-340' => '1'],
+            ],
+            [
+                'key' => 'six',
+                'customer' => 'MAYA',
+                'lines' => ['BP-501' => '1', 'BP-502' => '1', 'AF-201' => '1', 'AF-202' => '1', 'OF-401' => '1', 'OF-402' => '1', 'SP-3' => '1', 'SP-5' => '1', 'SA-501' => '1', 'SA-502' => '1', 'BR-601' => '1', 'BR-602' => '1', 'CL-701' => '1', 'BT-801' => '1', 'LB-901' => '1', 'LB-902' => '1'],
             ],
         ];
 
@@ -779,12 +1084,13 @@ class DemoController extends Controller
 
             foreach ($products as $product) {
                 $level = $levels->get($product->id);
-                $counted = bcadd((string) $level->quantity_on_hand, $adjustments[$index], 4);
+                $adjustment = $adjustments[$index % count($adjustments)];
+                $counted = bcadd((string) $level->quantity_on_hand, $adjustment, 4);
                 $lines[] = [
                     'product_id' => $product->id,
                     'unit_id' => $product->base_unit_id,
                     'counted_quantity' => $counted,
-                    'reason' => bccomp($adjustments[$index], '0', 4) === 0 ? '' : 'Demo counted variance',
+                    'reason' => bccomp($adjustment, '0', 4) === 0 ? '' : 'Demo counted variance',
                 ];
                 $index++;
             }

@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Link, useNavigate } from "react-router-dom"
+import { Link, useNavigate, useSearchParams } from "react-router-dom"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { AuthShell } from "@/components/layout/AuthShell"
 import { Button } from "@/components/ui/button"
@@ -13,12 +13,15 @@ import { getPublicSite, registerStorefrontAccount, validationFieldErrors } from 
 
 export default function SignUpPage() {
   const [name, setName] = useState("")
+  const [username, setUsername] = useState("")
   const [email, setEmail] = useState("")
+  const [phone, setPhone] = useState("")
   const [password, setPassword] = useState("")
   const [confirmation, setConfirmation] = useState("")
   const [error, setError] = useState("")
   const [loading, setLoading] = useState(false)
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const queryClient = useQueryClient()
   const siteQuery = useQuery({ queryKey: ['public', 'site'], queryFn: getPublicSite, staleTime: 1000 * 60 * 5 })
   const siteText = (key: string, fallback: string) => siteQuery.data?.content.text[key] || fallback
@@ -36,15 +39,24 @@ export default function SignUpPage() {
     try {
       const account = await registerStorefrontAccount({
         name,
+        username,
         email,
+        phone: phone.trim() || undefined,
         password,
         password_confirmation: confirmation,
       })
       queryClient.setQueryData(storefrontAccountQueryKey, account)
-      navigate("/account", { replace: true })
+      const redirect = searchParams.get("redirect")
+      if (redirect === "/cart") {
+        localStorage.setItem("openCartAfterAuth", "1")
+        navigate("/shop", { replace: true })
+      } else {
+        const destination = redirect && redirect.startsWith("/") && !redirect.startsWith("//") ? redirect : "/account"
+        navigate(destination, { replace: true })
+      }
     } catch (err: unknown) {
       const errors = validationFieldErrors(err)
-      setError(errors.email ?? errors.password ?? apiErrorMessage(err, "Unable to create your account. Please try again."))
+      setError(errors.username ?? errors.email ?? errors.password ?? apiErrorMessage(err, "Unable to create your account. Please try again."))
     } finally {
       setLoading(false)
     }
@@ -78,6 +90,21 @@ export default function SignUpPage() {
               />
             </div>
             <div className="space-y-2">
+              <Label htmlFor="username">Username</Label>
+              <Input
+                id="username"
+                value={username}
+                onChange={(event) => setUsername(event.target.value.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24))}
+                autoComplete="nickname"
+                aria-describedby={error ? "signup-error" : undefined}
+                placeholder="e.g. tinashe_m"
+                minLength={3}
+                maxLength={24}
+                required
+              />
+              <p className="text-xs text-muted-foreground">Short name shown on your account. Letters, numbers, _ or -.</p>
+            </div>
+            <div className="space-y-2">
               <Label htmlFor="email">Email address</Label>
               <Input
                 id="email"
@@ -86,6 +113,18 @@ export default function SignUpPage() {
                 onChange={(event) => setEmail(event.target.value)}
                 autoComplete="email"
                 aria-describedby={error ? "signup-error" : undefined}
+                required
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="phone">Phone / WhatsApp number (for delivery updates)</Label>
+              <Input
+                id="phone"
+                type="tel"
+                value={phone}
+                onChange={(event) => setPhone(event.target.value)}
+                placeholder="+263 78 636 6855"
+                autoComplete="tel"
                 required
               />
             </div>

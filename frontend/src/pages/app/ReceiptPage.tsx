@@ -9,6 +9,7 @@ import { ErrorState, LoadingState, PermissionDeniedState } from '@/components/fe
 import { useMe } from '@/hooks/useMe'
 import api from '@/lib/api'
 import { apiErrorMessage } from '@/lib/apiErrors'
+import { safePublicImageUrl } from '@/lib/publicApi'
 import type { SaleDetail } from '@/lib/sales'
 
 export default function ReceiptPage() {
@@ -95,6 +96,8 @@ export default function ReceiptPage() {
               <div>Status: {sale.status} / {sale.payment_status}</div>
               <div>Currency: {sale.currency_code}</div>
               <div>Customer: {sale.customer?.name ?? 'Walk-in'}</div>
+              <div>Cashier: {sale.actor?.name ?? 'Unknown'}</div>
+              <div className="break-all">Device: {sale.device ?? 'Not recorded'}</div>
             </div>
 
             <div className="overflow-x-auto">
@@ -107,16 +110,24 @@ export default function ReceiptPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {sale.items.map((item) => (
+                  {sale.items.map((item) => {
+                    const imageUrl = item.public_image_url ? safePublicImageUrl(item.public_image_url) : null
+                    return (
                     <tr key={item.id} className="border-b last:border-0">
                       <td className="py-2 pr-4">
-                        {item.product_name}
-                        <div className="text-xs text-muted-foreground">{item.sku} · {item.unit_code}</div>
+                        <div className="flex items-center gap-2">
+                          {imageUrl ? <img src={imageUrl} alt={item.public_image_alt ?? item.product_name} className="h-8 w-8 rounded-md object-cover" /> : null}
+                          <div className="min-w-0">
+                            <div>{item.product_name}</div>
+                            <div className="text-xs text-muted-foreground">{item.sku} · {item.unit_code}</div>
+                          </div>
+                        </div>
                       </td>
                       <td className="py-2 pr-4">{item.quantity}</td>
                       <td className="py-2 pr-4">{item.total_minor}</td>
                     </tr>
-                  ))}
+                    )
+                  })}
                 </tbody>
               </table>
             </div>

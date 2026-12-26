@@ -1,0 +1,261 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --font-display: "Barlow Condensed", "Arial Narrow", sans-serif;
+    --font-sans: "IBM Plex Sans", system-ui, sans-serif;
+    --tms-green: #0f7a69;
+    --tms-green-deep: #0b5d51;
+    --tms-mint: #b9f27c;
+    --tms-pale: #edf3ee;
+    --tms-ink: #10151a;
+    --tms-surface: #f4f1ea;
+    --tms-line: #dad6cc;
+    --tms-muted: #65716e;
+    --tms-success: #1f9254;
+    --tms-signal: #e4572e;
+    --tms-signal-deep: #bd3f1d;
+
+    --background: 42 25% 96%;
+    --foreground: 198 24% 11%;
+    --card: 0 0% 100%;
+    --card-foreground: 198 24% 11%;
+    --primary: 198 24% 11%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 42 25% 93%;
+    --secondary-foreground: 198 24% 11%;
+    --muted: 40 12% 88%;
+    --muted-foreground: 180 5% 40%;
+    --accent: 42 30% 90%;
+    --accent-foreground: 198 24% 11%;
+    --destructive: 12 78% 53%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 40 12% 85%;
+    --input: 40 12% 85%;
+    --ring: 12 78% 53%;
+    --radius: 0.75rem;
+  }
+
+  .dark {
+    --background: 198 24% 9%;
+    --foreground: 42 25% 95%;
+    --card: 198 22% 13%;
+    --card-foreground: 42 25% 95%;
+    --primary: 42 25% 95%;
+    --primary-foreground: 198 24% 9%;
+    --secondary: 198 18% 18%;
+    --secondary-foreground: 42 25% 95%;
+    --muted: 198 15% 22%;
+    --muted-foreground: 42 10% 72%;
+    --accent: 198 18% 20%;
+    --accent-foreground: 42 25% 95%;
+    --destructive: 12 78% 53%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 198 14% 25%;
+    --input: 198 14% 25%;
+    --ring: 12 78% 58%;
+  }
+
+  .solarized {
+    --background: 42 22% 94%;
+    --foreground: 198 24% 13%;
+    --card: 42 30% 98%;
+    --card-foreground: 198 24% 13%;
+    --primary: 198 24% 13%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 42 22% 88%;
+    --secondary-foreground: 198 24% 13%;
+    --muted: 40 12% 84%;
+    --muted-foreground: 180 5% 36%;
+    --accent: 42 26% 86%;
+    --accent-foreground: 198 24% 13%;
+    --destructive: 12 72% 48%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 40 12% 80%;
+    --input: 40 12% 80%;
+    --ring: 12 72% 48%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans text-base;
+    font-feature-settings: "rlig" 1, "calt" 1, "tnum" 1;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    font-weight: 700;
+  }
+
+  ::selection {
+    background: hsl(var(--primary) / 0.18);
+    color: hsl(var(--foreground));
+  }
+
+  :where(a, button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])):focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .public-container {
+    @apply mx-auto w-full max-w-[88rem] px-4 sm:px-5 lg:px-7;
+  }
+
+  .editorial-kicker {
+    @apply inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-brand-signal-deep;
+  }
+
+  .display-title {
+    @apply font-display font-bold leading-[0.92] tracking-[-0.02em] text-brand-ink;
+  }
+
+  .section-title {
+    @apply font-display text-3xl font-bold leading-[1.02] tracking-tight text-brand-ink sm:text-4xl;
+  }
+
+  .hairline-card {
+    @apply border border-brand-line bg-white shadow-inset;
+  }
+
+  .data-label {
+    @apply text-[11px] font-bold uppercase tracking-[0.14em] text-brand-muted;
+  }
+
+  .product-stage {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    background: radial-gradient(circle at 50% 32%, #ffffff 0%, #f3f1eb 46%, #e7e3d9 100%);
+  }
+
+  .product-stage::before {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    content: "";
+    background-image: repeating-linear-gradient(90deg, rgba(16, 21, 26, 0.045) 0 1px, transparent 1px 28px), repeating-linear-gradient(0deg, rgba(16, 21, 26, 0.035) 0 1px, transparent 1px 28px);
+    mask-image: radial-gradient(circle at 50% 50%, black 20%, transparent 76%);
+  }
+
+  .product-stage::after {
+    position: absolute;
+    left: 12%;
+    right: 12%;
+    bottom: 11%;
+    z-index: 0;
+    height: 12%;
+    content: "";
+    border-radius: 999px;
+    background: rgba(16, 21, 26, 0.16);
+    filter: blur(18px);
+    transform: perspective(240px) rotateX(62deg);
+  }
+
+  .product-stage img {
+    position: relative;
+    z-index: 1;
+    filter: drop-shadow(0 18px 18px rgba(16, 21, 26, 0.18)) contrast(1.04);
+    mix-blend-mode: multiply;
+  }
+
+  .product-stage-border {
+    @apply border border-brand-line;
+  }
+}
+
+@keyframes tms-fade-up {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-fade-up {
+  animation: tms-fade-up 600ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.reveal {
+  opacity: 0;
+  transform: translate3d(0, 18px, 0);
+  transition: opacity 600ms cubic-bezier(0.22, 1, 0.36, 1), transform 600ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.reveal.is-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+.hover-lift {
+  transition: transform 250ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 250ms ease, border-color 250ms ease;
+}
+
+@media (hover: hover) {
+  .hover-lift:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 18px 40px -22px hsl(var(--foreground) / 0.35);
+  }
+}
+
+.grid-texture {
+  background-image: linear-gradient(to right, rgb(255 255 255 / 0.07) 1px, transparent 1px), linear-gradient(to bottom, rgb(255 255 255 / 0.07) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+.skeleton {
+  @apply animate-pulse bg-muted rounded;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  .reveal {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media print {
+  header,
+  aside,
+  nav,
+  button {
+    display: none !important;
+  }
+
+  main {
+    margin: 0;
+    padding: 0;
+  }
+
+  .reveal {
+    opacity: 1;
+    transform: none;
+  }
+}

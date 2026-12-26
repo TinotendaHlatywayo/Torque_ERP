@@ -47,7 +47,7 @@ const heroSlideImages: SiteImageField[] = heroSlideParts.map((part, index) => {
 const sitePageGroups: SitePageGroup[] = [
   {
     label: "Global",
-    fields: ["brand_name", "header_note", "header_promo", "customer_login_label", "team_login_label", "footer_about", "footer_copyright"],
+    fields: ["brand_name", "header_note", "header_promo", "customer_login_label", "team_login_label", "footer_about", "footer_copyright", "social_whatsapp_url", "social_facebook_url", "social_instagram_url"],
     images: [
       { key: "logo_media_id", label: "Site logo", altKey: "logo_alt", defaultUrl: "/tms_logo_transparent.png", defaultAlt: "Taziva Motor Spares", fit: "contain" },
       { key: "favicon_media_id", label: "Favicon", altKey: "logo_alt", defaultUrl: "/tms_logo_transparent.png", defaultAlt: "Taziva Motor Spares", fit: "contain" },
@@ -308,7 +308,7 @@ export default function ContentPage() {
   const activeSiteGroup = sitePageGroups.find((group) => group.label === activeSitePage) ?? sitePageGroups[0]
 
   return (
-    <div className="min-h-screen bg-muted/30 px-4 py-8 md:px-8">
+    <div className="min-h-screen bg-muted/30 px-3 py-5 md:px-5">
       <div className="mx-auto max-w-7xl space-y-6">
         <header className="flex flex-wrap items-end justify-between gap-4">
           <div><p className="text-sm font-semibold uppercase tracking-[.16em] text-primary">Website</p><h1 className="mt-2 text-3xl font-bold tracking-tight">Content studio</h1><p className="mt-2 max-w-2xl text-muted-foreground">Manage shared site content and custom pages. Publish only when every change is ready.</p></div>
@@ -361,7 +361,7 @@ export default function ContentPage() {
                 <div><h3 className="text-sm font-semibold">Page text</h3><p className="text-xs text-muted-foreground">Every label on this page can be changed here.</p></div>
                 <div className="grid gap-4 md:grid-cols-2">
                   {activeSiteGroup.fields.map((key) => <div key={key} className="space-y-2">
-                    <Label htmlFor={`site-${key}`}>{key.replace(/_/g, " ").replace(/\b\w/g, (character) => character.toUpperCase())}</Label>
+                    <Label htmlFor={`site-${key}`}>{({social_whatsapp_url:'WhatsApp link or number', social_facebook_url:'Facebook page URL', social_instagram_url:'Instagram profile URL'} as Record<string,string>)[key] ?? key.replace(/_/g, " ").replace(/\b\w/g, (character) => character.toUpperCase())}</Label>
                     {key.includes("_description") || key.endsWith("_body") || key.endsWith("_about") || key.endsWith("_intro") ? <textarea id={`site-${key}`} value={siteContent[key] || ""} onChange={(event) => setSiteContent((current) => ({ ...current, [key]: event.target.value }))} rows={3} maxLength={5000} className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" /> : <Input id={`site-${key}`} value={siteContent[key] || ""} onChange={(event) => setSiteContent((current) => ({ ...current, [key]: event.target.value }))} maxLength={5000} />}
                   </div>)}
                 </div>

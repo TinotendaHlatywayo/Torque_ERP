@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from 'react-router-dom'
 import { AppShell } from '@/components/layout/AppShell'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -9,10 +10,31 @@ import { EmptyState, ErrorState, LoadingState, PermissionDeniedState } from '@/c
 import { useMe } from '@/hooks/useMe'
 import api from '@/lib/api'
 import { apiErrorMessage } from '@/lib/apiErrors'
+import { safePublicImageUrl } from '@/lib/publicApi'
 import type { SaleDetail, SaleReturn, SaleSummary } from '@/lib/sales'
+
+function formatMinor(minor: number, currency: string): string {
+  try {
+    return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(minor / 100)
+  } catch {
+    return `${(minor / 100).toFixed(2)} ${currency}`
+  }
+}
+
+function formatDateTime(value: string | null): string {
+  if (!value) return '—'
+  return new Date(value).toLocaleString(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
 
 export default function SalesHistoryPage() {
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
   const meQuery = useMe()
   const branch = meQuery.data?.branches[0]
   const branchId = branch?.id
@@ -20,6 +42,7 @@ export default function SalesHistoryPage() {
   const canVoid = branch?.permissions.includes('branch.sales.void') ?? false
 
   const [selectedSaleId, setSelectedSaleId] = useState<string | null>(null)
+  const [search, setSearch] = useState('')
   const [returnReason, setReturnReason] = useState('')
   const [returnQuantity, setReturnQuantity] = useState('')
   const [feedback, setFeedback] = useState<string | null>(null)
@@ -123,7 +146,13 @@ export default function SalesHistoryPage() {
     )
   }
 
-  const sales = salesQuery.data ?? []
+  const sales = (salesQuery.data ?? []).filter((sale) => {
+    const needle = search.trim().toLowerCase()
+    if (!needle) return true
+    return sale.sale_number.toLowerCase().includes(needle)
+      || (sale.actor?.name ?? '').toLowerCase().includes(needle)
+      || (sale.receipt?.receipt_number ?? '').toLowerCase().includes(needle)
+  })
 
   return (
     <AppShell>
@@ -147,6 +176,14 @@ export default function SalesHistoryPage() {
               <CardTitle className="text-base">Sales</CardTitle>
             </CardHeader>
             <CardContent>
+              <div className="mb-3">
+                <Input
+                  aria-label="Search sales"
+                  placeholder="Search by sale, receipt or cashier"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                />
+              </div>
               {salesQuery.isLoading && <LoadingState text="Loading sales..." />}
               {salesQuery.isError && (
                 <ErrorState
@@ -163,18 +200,25 @@ export default function SalesHistoryPage() {
                   <button
                     key={sale.id}
                     type="button"
-                    className="w-full rounded-md border p-3 text-left hover:bg-accent"
+                    className={`w-full rounded-lg border p-3 text-left transition-colors hover:bg-accent ${selectedSaleId === sale.id ? 'border-primary bg-accent' : ''}`}
                     onClick={() => setSelectedSaleId(sale.id)}
                   >
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-medium">{sale.sale_number}</span>
-                      <span className="text-xs text-muted-foreground">{sale.status}</span>
+                      <span className="text-sm font-semibold">{formatMinor(sale.total_minor, sale.currency_code)}</span>
                     </div>
-                    <div className="text-sm text-muted-foreground">
-                      {sale.total_minor} {sale.currency_code} · {sale.payment_status}
+                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                      <span>{formatDateTime(sale.created_at)}</span>
+                      <span>{sale.actor?.name ?? 'Unknown cashier'}</span>
+                      <span className="capitalize">{sale.payment_status.replace(/_/g, ' ')}</span>
+                      <span className="capitalize">{sale.status}</span>
+                      {sale.receipt && <span>{sale.receipt.receipt_number}</span>}
                     </div>
                   </button>
                 ))}
+                {sales.length === 0 && !salesQuery.isLoading && (
+                  <p className="text-sm text-muted-foreground">No sales match your search.</p>
+                )}
               </div>
             </CardContent>
           </Card>
@@ -193,19 +237,36 @@ export default function SalesHistoryPage() {
                     <div className="text-muted-foreground">
                       {saleDetailQuery.data.status} · {saleDetailQuery.data.payment_status}
                     </div>
+                    <div className="mt-1 text-xs text-muted-foreground">{formatDateTime(saleDetailQuery.data.created_at)}</div>
+                    <div className="mt-2 space-y-0.5 text-xs">
+                      <div><span className="text-muted-foreground">Cashier: </span>{saleDetailQuery.data.actor?.name ?? 'Unknown'}</div>
+                      <div className="break-all"><span className="text-muted-foreground">Device: </span>{saleDetailQuery.data.device ?? 'Not recorded'}</div>
+                    </div>
                   </div>
                   <div className="space-y-1">
-                    {saleDetailQuery.data.items.map((item) => (
-                      <div key={item.id} className="flex justify-between">
-                        <span>{item.product_name} × {item.quantity}</span>
-                        <span>{item.total_minor}</span>
-                      </div>
-                    ))}
+                    {saleDetailQuery.data.items.map((item) => {
+                      const imageUrl = item.public_image_url ? safePublicImageUrl(item.public_image_url) : null
+                      return (
+                        <div key={item.id} className="flex items-center justify-between gap-3">
+                          <span className="flex min-w-0 items-center gap-2">
+                            {imageUrl ? (
+                              <img src={imageUrl} alt={item.public_image_alt ?? item.product_name} className="h-8 w-8 shrink-0 rounded-md object-cover" />
+                            ) : null}
+                            <span className="min-w-0 truncate">{item.product_name} × {item.quantity}</span>
+                          </span>
+                          <span className="shrink-0">{formatMinor(item.total_minor, item.currency_code)}</span>
+                        </div>
+                      )
+                    })}
                   </div>
-                  <div className="flex justify-between font-semibold">
+                  <div className="flex justify-between border-t pt-2 font-semibold">
                     <span>Total</span>
-                    <span>{saleDetailQuery.data.total_minor}</span>
+                    <span>{formatMinor(saleDetailQuery.data.total_minor, saleDetailQuery.data.currency_code)}</span>
                   </div>
+
+                  <Button variant="outline" onClick={() => navigate(`/app/sales/${saleDetailQuery.data.id}/receipt`)}>
+                    View receipt
+                  </Button>
 
                   {canVoid && saleDetailQuery.data.status === 'posted' && (
                     <Button variant="destructive" onClick={() => handleVoid(selectedSaleId)}>
@@ -257,8 +318,9 @@ export default function SalesHistoryPage() {
                 <div key={saleReturn.id} className="rounded-md border p-3 text-sm">
                   <div className="font-medium">{saleReturn.return_number}</div>
                   <div className="text-muted-foreground">
-                    {saleReturn.status} · {saleReturn.restock_decision} · {saleReturn.refund_status} · {saleReturn.total_minor}
+                    {saleReturn.status} · {saleReturn.restock_decision} · {saleReturn.refund_status} · {formatMinor(saleReturn.total_minor, saleReturn.currency_code)}
                   </div>
+                  <div className="text-xs text-muted-foreground">{formatDateTime(saleReturn.created_at)}</div>
                   <div className="text-muted-foreground">{saleReturn.reason}</div>
                 </div>
               ))}

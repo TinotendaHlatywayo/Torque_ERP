@@ -18,6 +18,8 @@ class Product extends Model
         'base_unit_id',
         'sku',
         'name',
+        'family_name',
+        'family_slug',
         'description',
         'barcode',
         'selling_price_minor',
@@ -27,6 +29,7 @@ class Product extends Model
         'public_slug',
         'public_description',
         'is_public',
+        'is_listed',
         'public_image_id',
         'public_image_url',
         'public_image_alt',
@@ -37,6 +40,7 @@ class Product extends Model
         'track_stock' => 'boolean',
         'is_active' => 'boolean',
         'is_public' => 'boolean',
+        'is_listed' => 'boolean',
     ];
 
     public function branch(): BelongsTo

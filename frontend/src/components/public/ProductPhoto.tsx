@@ -1,6 +1,4 @@
-import { useEffect, useState } from 'react'
-import { BoxIcon } from '@/components/public/icons'
-import { safePublicImageUrl } from '@/lib/publicApi'
+import { ProductVisual } from '@/components/public/ProductVisual'
 import { cn } from '@/lib/utils'
 
 type ProductPhotoProps = {
@@ -12,36 +10,15 @@ type ProductPhotoProps = {
   eager?: boolean
 }
 
-export function ProductPhoto({ src, alt, className, imageClassName, caption = 'Product photo', eager = false }: ProductPhotoProps) {
-  const [failed, setFailed] = useState(false)
-  const imageUrl = safePublicImageUrl(src)
-
-  useEffect(() => {
-    setFailed(false)
-  }, [src])
-
+export function ProductPhoto({ src, alt, className, imageClassName, caption = 'Part photo', eager = false }: ProductPhotoProps) {
   return (
-    <div className={cn('relative flex items-center justify-center overflow-hidden bg-white', className)}>
-      {imageUrl && !failed ? (
-        <img
-          src={imageUrl}
-          alt={alt}
-          loading={eager ? 'eager' : 'lazy'}
-          onError={() => setFailed(true)}
-          className={cn('h-full w-full object-contain p-4', imageClassName)}
-        />
-      ) : (
-        <div
-          role="img"
-          aria-label={`${alt} - ${caption} unavailable`}
-          className="flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-white via-brand-surface to-brand-pale p-4 text-center"
-        >
-          <span className="flex h-14 w-14 items-center justify-center rounded-full border border-brand-green/20 bg-white text-brand-green-deep shadow-sm">
-            <BoxIcon className="h-7 w-7" />
-          </span>
-          <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-brand-ink/60">{caption}</span>
-        </div>
-      )}
-    </div>
+    <ProductVisual
+      src={src}
+      alt={alt}
+      caption={caption}
+      className={cn('aspect-[4/3]', className)}
+      imageClassName={imageClassName}
+      eager={eager}
+    />
   )
 }

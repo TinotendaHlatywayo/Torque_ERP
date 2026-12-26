@@ -8,11 +8,13 @@ import { Label } from '@/components/ui/label'
 import { EmptyState, ErrorState, LoadingState, PermissionDeniedState } from '@/components/feedback/StateComponents'
 import { CategoryManager } from '@/components/catalogue/CategoryManager'
 import { ProductForm } from '@/components/catalogue/ProductForm'
+import { ProductImportDialog } from '@/components/catalogue/ProductImportDialog'
 import { ProductUnitsPanel } from '@/components/catalogue/ProductUnitsPanel'
 import { UnitManager } from '@/components/catalogue/UnitManager'
 import { useMe } from '@/hooks/useMe'
 import api from '@/lib/api'
 import { apiErrorMessage } from '@/lib/apiErrors'
+import { safePublicImageUrl } from '@/lib/publicApi'
 import type {
   Category,
   CategoryListResponse,
@@ -38,6 +40,7 @@ export default function ProductsPage() {
   const [feedback, setFeedback] = useState<Feedback | null>(null)
   const [showForm, setShowForm] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
+  const [importOpen, setImportOpen] = useState(false)
   const [search, setSearch] = useState('')
   const deferredSearch = useDeferredValue(search)
   const [status, setStatus] = useState('active')
@@ -181,7 +184,10 @@ export default function ProductsPage() {
             </p>
           </div>
           {canManage && tab === 'products' && (
-            <Button onClick={openCreate}>Add product</Button>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" onClick={() => setImportOpen(true)}>Bulk import</Button>
+              <Button onClick={openCreate}>Add product</Button>
+            </div>
           )}
         </div>
 
@@ -422,9 +428,18 @@ export default function ProductsPage() {
                         {products.map((product) => (
                           <tr key={product.id} className="border-b last:border-0">
                             <td className="py-3 pr-4">
-                              <div className="font-medium">{product.name}</div>
-                              <div className="text-xs text-muted-foreground">
-                                {product.sku}{product.barcode ? ` · ${product.barcode}` : ''}
+                              <div className="flex items-center gap-2">
+                                {(() => {
+                                  const imageUrl = safePublicImageUrl(product.public_image_url ?? product.public_image_preview_url ?? null)
+                                  if (!imageUrl) return null
+                                  return <img src={imageUrl} alt={product.public_image_alt ?? product.name} className="h-9 w-9 shrink-0 rounded-md object-cover" />
+                                })()}
+                                <div className="min-w-0">
+                                  <div className="font-medium">{product.name}</div>
+                                  <div className="text-xs text-muted-foreground">
+                                    {product.sku}{product.barcode ? ` · ${product.barcode}` : ''}
+                                  </div>
+                                </div>
                               </div>
                             </td>
                             <td className="py-3 pr-4 text-muted-foreground">{product.category?.name ?? '—'}</td>
@@ -513,6 +528,13 @@ export default function ProductsPage() {
           </div>
         )}
       </div>
+
+      <ProductImportDialog
+        branchId={branch.id}
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        onImported={refreshAll}
+      />
     </AppShell>
   )
 }

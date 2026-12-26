@@ -2,6 +2,7 @@ export type RoleOption = {
   name: string
   label: string
   permissions: string[]
+  is_system?: boolean
 }
 
 export type PermissionOption = {
@@ -48,6 +49,8 @@ export type Membership = {
   role: string
   role_label: string
   permissions: string[]
+  revoked_permissions: string[]
+  role_permissions: string[]
   effective_permissions: string[]
   is_active: boolean
   created_at: string | null

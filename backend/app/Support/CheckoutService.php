@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Support\Pricing\PriceLine;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
@@ -30,7 +31,7 @@ final class CheckoutService
     /**
      * @param  array<string, mixed>  $payload
      */
-    public function checkout(Branch $branch, User $actor, array $payload, string $idempotencyKey): Sale
+    public function checkout(Branch $branch, User $actor, array $payload, string $idempotencyKey, ?string $device = null): Sale
     {
         $idempotencyKey = trim($idempotencyKey);
 
@@ -55,7 +56,7 @@ final class CheckoutService
         }
 
         try {
-            return DB::transaction(function () use ($branch, $actor, $payload, $idempotencyKey, $requestHash): Sale {
+            return DB::transaction(function () use ($branch, $actor, $payload, $idempotencyKey, $requestHash, $device): Sale {
                 $existing = Sale::where('branch_id', $branch->id)
                     ->where('idempotency_key', $idempotencyKey)
                     ->lockForUpdate()
@@ -180,6 +181,9 @@ final class CheckoutService
                 $sale = Sale::create([
                     'branch_id' => $branch->id,
                     'customer_id' => $customerId,
+                    'fulfilment_type' => $payload['fulfilment_type'] ?? null,
+                    'delivery_address' => $payload['delivery_address'] ?? null,
+                    'collection_branch_id' => $payload['collection_branch_id'] ?? null,
                     'sale_number' => $saleNumber,
                     'status' => 'posted',
                     'payment_status' => $this->paymentStatus($paidMinor, $cart->totalMinor),
@@ -193,6 +197,7 @@ final class CheckoutService
                     'idempotency_key' => $idempotencyKey,
                     'request_hash' => $requestHash,
                     'actor_id' => $actor->id,
+                    'device' => $device !== null && trim($device) !== '' ? Str::limit(trim($device), 250) : null,
                 ]);
 
                 foreach ($cart->lines as $index => $line) {
