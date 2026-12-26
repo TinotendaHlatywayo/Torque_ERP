@@ -27,6 +27,10 @@ function safeRedirect(value: string | null, me: MeResponse): string {
     return me.user.is_platform_admin ? "/platform" : "/account"
   }
 
+  if (value.startsWith("/account") && me.account_type !== "customer") {
+    return me.default_destination
+  }
+
   return value
 }
 
