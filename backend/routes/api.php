@@ -119,6 +119,7 @@ Route::prefix('/public')->group(function () {
 
 Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::get('/user', MeController::class);
+    Route::put('/user/profile', [MeController::class, 'update']);
 
     Route::prefix('branches/{branch}')
         ->middleware('branch.context')
@@ -617,10 +618,10 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
 
     Route::get('/platform/branches', [PlatformBranchController::class, 'index'])
         ->middleware('platform.permission:platform.branches.view');
-            Route::post('/platform/branches', [PlatformBranchController::class, 'store'])
-                ->middleware('platform.permission:platform.branches.manage');
-            Route::patch('/platform/branches/{branch}', [PlatformBranchController::class, 'update'])
-                ->middleware('platform.permission:platform.branches.manage');
+    Route::post('/platform/branches', [PlatformBranchController::class, 'store'])
+        ->middleware('platform.permission:platform.branches.manage');
+    Route::patch('/platform/branches/{branch}', [PlatformBranchController::class, 'update'])
+        ->middleware('platform.permission:platform.branches.manage');
 
     Route::patch('/platform/branches/{branch}/approve', [PlatformBranchController::class, 'approve'])
         ->middleware('platform.permission:platform.branches.manage');

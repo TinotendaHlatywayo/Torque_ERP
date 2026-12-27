@@ -7,6 +7,7 @@ use App\Models\BranchUser;
 use App\Models\Platform;
 use App\Models\User;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Hash;
 use RuntimeException;
 
@@ -37,13 +38,15 @@ class DatabaseSeeder extends Seeder
             ['email' => $email],
             [
                 'name' => 'System Administrator',
-                'password' => Hash::make($password ?: 'sadmin123'),
+                'password' => Hash::make($password ?: 'admin123'),
                 'is_active' => true,
                 'is_platform_admin' => true,
             ]
         );
 
         $user->forceFill([
+            'email' => $email,
+            'password' => Hash::make($password ?: 'admin123'),
             'is_active' => true,
             'is_platform_admin' => true,
         ])->save();
@@ -51,6 +54,10 @@ class DatabaseSeeder extends Seeder
         foreach ($branches as $branch) {
             $this->ensureMembership($branch, $user);
             $this->ensureBranchAdministrator($branch);
+        }
+
+        if (is_file(database_path('seeders/data/taziva_catalogue.json'))) {
+            Artisan::call('catalogue:import', ['--apply' => true, '--hide-others' => true]);
         }
     }
 

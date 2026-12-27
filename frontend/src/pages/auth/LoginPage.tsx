@@ -78,7 +78,7 @@ export default function LoginPage() {
         navigate(safeRedirect(redirect, me), { replace: true })
       }
     } catch (err: unknown) {
-      setError(apiErrorMessage(err, "Invalid credentials or connection error."))
+      setError(apiErrorMessage(err, "Invalid email or password. Please check your credentials and try again."))
     } finally {
       setLoading(false)
     }
