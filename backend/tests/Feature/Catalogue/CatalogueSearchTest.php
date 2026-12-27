@@ -133,7 +133,7 @@ class CatalogueSearchTest extends TestCase
             ->assertJsonPath('data.0.category.name', 'Filters')
             ->assertJsonPath('data.0.base_unit.code', 'PCS')
             ->assertJsonPath('data.0.selling_price_minor', 1000)
-            ->assertJsonPath('data.0.selling_price', '10.00')
+            ->assertJsonPath('data.0.selling_price', '$10.00')
             ->assertJsonPath('data.0.stock.quantity_on_hand', '0.0000')
             ->assertJsonPath('data.0.alternate_unit_count', 0);
     }

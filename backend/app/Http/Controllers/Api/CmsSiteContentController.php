@@ -41,6 +41,8 @@ class CmsSiteContentController extends Controller
             'published_at' => now(),
         ]);
 
+        PublicSiteController::flushCache();
+
         return response()->json(['data' => $this->payload($site->fresh())]);
     }
 

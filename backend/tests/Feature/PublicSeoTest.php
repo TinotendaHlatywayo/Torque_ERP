@@ -313,7 +313,7 @@ class PublicSeoTest extends TestCase
 
         $productDom = $this->parse($this->get('/shop/air-filter')->getContent());
         $productData = json_decode((string) $this->value($productDom, "//head/script[@type='application/ld+json']"), true, 512, JSON_THROW_ON_ERROR);
-        $this->assertSame('12.50', $productData['offers']['price']);
+        $this->assertSame('$12.50', $productData['offers']['price']);
         $this->assertSame('USD', $productData['offers']['priceCurrency']);
         $this->assertStringContainsString('12.50', $productDom->getElementsByTagName('body')->item(0)->textContent);
     }

@@ -26,6 +26,14 @@ class DemoBranchScopingTest extends TestCase
         $token = $user->createToken('test')->plainTextToken;
 
         $this->withHeader('Authorization', 'Bearer '.$token)
+            ->postJson('/api/demo/seed')
+            ->assertForbidden();
+
+        $this->withHeader('Authorization', 'Bearer '.$token)
+            ->postJson('/api/demo/wipe')
+            ->assertForbidden();
+
+        $this->withHeader('Authorization', 'Bearer '.$token)
             ->postJson("/api/branches/{$branch->id}/demo/seed")
             ->assertForbidden();
 
@@ -34,7 +42,7 @@ class DemoBranchScopingTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_seeded_platform_admin_only_seeds_the_route_branch(): void
+    public function test_system_demo_seed_creates_two_demo_branches_and_wipes_them(): void
     {
         config([
             'seeding.admin_email' => 'admin@example.test',
@@ -43,23 +51,31 @@ class DemoBranchScopingTest extends TestCase
 
         $this->seed(DatabaseSeeder::class);
 
-        $branch = Branch::where('code', 'TMS-01')->firstOrFail();
         $user = User::where('email', 'admin@example.test')->firstOrFail();
         $token = $user->createToken('test')->plainTextToken;
 
         $this->withHeader('Authorization', 'Bearer '.$token)
-            ->postJson("/api/branches/{$branch->id}/demo/seed")
+            ->postJson('/api/demo/seed')
             ->assertOk();
 
+        $rusape = Branch::where('code', 'TMS-01')->firstOrFail();
         $mutare = Branch::where('code', 'TMS-02')->firstOrFail();
 
-        $this->assertSame(36, Product::where('branch_id', $branch->id)->count());
-        $this->assertSame(0, Product::where('branch_id', $mutare->id)->count());
+        $this->assertSame(2, Branch::where('code', 'not like', 'DEMO-DST-%')->count());
+        $this->assertSame(36, Product::where('branch_id', $rusape->id)->count());
+        $this->assertSame(36, Product::where('branch_id', $mutare->id)->count());
         $this->assertNotNull(Branch::where('code', 'DEMO-DST-TMS-01')->first());
-        $this->assertNull(Branch::where('code', 'DEMO-DST-TMS-02')->first());
+
+        $this->withHeader('Authorization', 'Bearer '.$token)
+            ->postJson('/api/demo/wipe')
+            ->assertOk();
+
+        $this->assertSame(0, Branch::withTrashed()->count());
+        $this->assertSame(0, Product::count());
+        $this->assertDatabaseHas('users', ['id' => $user->id]);
     }
 
-    public function test_wipe_only_affects_the_requested_branch(): void
+    public function test_system_wipe_only_affects_the_requested_branch(): void
     {
         $branchA = $this->createBranch('DEMO-A');
         $branchB = $this->createBranch('DEMO-B');

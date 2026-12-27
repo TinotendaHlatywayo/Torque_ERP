@@ -19,11 +19,12 @@ use App\Support\SiteContent;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
-use Illuminate\Support\Facades\Cache;
 
 class PublicSiteController extends Controller
 {
@@ -32,6 +33,15 @@ class PublicSiteController extends Controller
         private readonly PaynowGateway $paynow,
         private readonly SiteContent $siteContent,
     ) {}
+
+    public static function flushCache(): void
+    {
+        Cache::forget('public:site:v2:none');
+
+        foreach (Branch::query()->pluck('id') as $branchId) {
+            Cache::forget('public:site:v2:'.$branchId);
+        }
+    }
 
     public function site(): JsonResponse
     {
@@ -500,7 +510,7 @@ class PublicSiteController extends Controller
             ?? Branch::query()->where('status', Branch::STATUS_ACTIVE)->orderBy('id')->first();
     }
 
-    private function storefrontBranches(): \Illuminate\Support\Collection
+    private function storefrontBranches(): Collection
     {
         $branch = $this->branch();
         if (! $branch) {

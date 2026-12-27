@@ -24,18 +24,21 @@ class DemoDataSeedingTest extends TestCase
         ]);
 
         $this->seed(DatabaseSeeder::class);
+        $this->assertSame(0, Branch::count());
+
         app(DemoController::class)->seed();
 
         $branch = Branch::where('code', 'TMS-01')->firstOrFail();
         $mutare = Branch::where('code', 'TMS-02')->firstOrFail();
-        $gweru = Branch::where('code', 'TMS-03')->firstOrFail();
 
+        $this->assertSame('TMS Rusape Main Branch', $branch->name);
         $this->assertSame('TMS Mutare Main Branch', $mutare->name);
-        $this->assertSame('TMS Gweru Main Branch', $gweru->name);
+        $this->assertSame(2, Branch::where('code', 'not like', 'DEMO-DST-%')->count());
+        $this->assertNull(Branch::where('code', 'TMS-03')->first());
         $this->assertSame(36, Product::where('branch_id', $branch->id)->count());
         $this->assertSame(36, StockLevel::where('branch_id', $branch->id)->count());
-        $this->assertSame(0, Product::where('branch_id', $mutare->id)->count());
-        $this->assertSame(0, StockLevel::where('branch_id', $mutare->id)->count());
+        $this->assertSame(36, Product::where('branch_id', $mutare->id)->count());
+        $this->assertSame(36, StockLevel::where('branch_id', $mutare->id)->count());
 
         $this->getJson('/api/public/site')->assertOk()
             ->assertJsonPath('catalogue_ready', true)
@@ -44,7 +47,7 @@ class DemoDataSeedingTest extends TestCase
 
         $this->getJson('/api/public/products/oil-filter')->assertOk()
             ->assertJsonPath('product.slug', 'oil-filter')
-            ->assertJsonPath('product.image_url', url('/images/products/oil-filter.webp'))
+            ->assertJsonPath('product.image_url', '/images/products/oil-filter.webp')
             ->assertJsonPath('can_reserve', true);
 
         $this->postJson('/login', ['email' => 'admin@example.test', 'password' => 'secret123'])->assertNoContent();
@@ -55,6 +58,6 @@ class DemoDataSeedingTest extends TestCase
 
         $this->assertContains('TMS-01', array_column($me['branches'], 'code'));
         $this->assertContains('TMS-02', array_column($me['branches'], 'code'));
-        $this->assertContains('TMS-03', array_column($me['branches'], 'code'));
+        $this->assertCount(2, $me['branches']);
     }
 }

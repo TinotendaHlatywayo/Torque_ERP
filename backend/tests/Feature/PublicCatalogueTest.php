@@ -90,7 +90,7 @@ class PublicCatalogueTest extends TestCase
             ->assertSee('rel="canonical" href="https://tazivamotorspares.example/shop/air-filter"', false)
             ->assertSee('"@type":"Product"', false)
             ->assertSee('"priceCurrency":"USD"', false)
-            ->assertSee('"price":"12.50"', false)
+            ->assertSee('"price":"$12.50"', false)
             ->assertDontSee('"availability"', false)
             ->assertDontSee('PRIVATE INTERNAL DESCRIPTION MUST NOT BE PUBLIC');
     }

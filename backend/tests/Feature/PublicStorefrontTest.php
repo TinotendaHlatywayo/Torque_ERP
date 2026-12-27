@@ -77,6 +77,7 @@ class PublicStorefrontTest extends TestCase
             'Referer' => 'http://127.0.0.1:5173/',
         ])->postJson('/api/public/register', [
             'name' => 'Example Customer',
+            'username' => 'examplebuyer',
             'email' => 'buyer@example.com',
             'password' => 'password123',
             'password_confirmation' => 'password123',

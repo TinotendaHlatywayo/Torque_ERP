@@ -142,6 +142,8 @@ class CmsContentTest extends TestCase
             'image' => UploadedFile::fake()->image('site-logo.png', 400, 160),
         ])->assertCreated();
         $mediaId = $upload->json('data.id');
+        $media = CmsMedia::findOrFail($mediaId);
+        $mediaUrl = route('public.media', [$mediaId, str_replace('_', '-', (string) $media->preferred_variant)]);
 
         $this->asAdmin()->getJson('/api/platform/cms/site-content')->assertOk()
             ->assertJsonPath('data.status', 'draft');
@@ -149,7 +151,7 @@ class CmsContentTest extends TestCase
         $this->asAdmin()->putJson('/api/platform/cms/site-content', [
             'content' => [
                 'home_heading' => 'Managed homepage heading',
-                'logo_media_id' => $mediaId,
+                'logo_media_id' => $mediaUrl,
             ],
         ])->assertOk()->assertJsonPath('data.content.home_heading', 'Managed homepage heading');
 
@@ -184,18 +186,17 @@ class CmsContentTest extends TestCase
             'image' => UploadedFile::fake()->image('shared-site-image.png', 800, 600),
         ])->assertCreated();
         $mediaId = $upload->json('data.id');
+        $media = CmsMedia::findOrFail($mediaId);
+        $variant = str_replace('_', '-', (string) $media->preferred_variant);
+        $expectedUrl = route('public.media', [$mediaId, $variant]);
 
         $alts = collect(CmsSiteContent::imageAltKeys())
             ->mapWithKeys(fn (string $key): array => [$key => 'Managed '.$key])
             ->all();
-        $content = collect(CmsSiteContent::mediaKeys())->mapWithKeys(fn (string $key): array => [$key => $mediaId])->all();
+        $content = collect(CmsSiteContent::mediaKeys())->mapWithKeys(fn (string $key): array => [$key => $expectedUrl])->all();
 
         $this->asAdmin()->putJson('/api/platform/cms/site-content', ['content' => array_merge($content, $alts)])->assertOk();
         $this->asAdmin()->postJson('/api/platform/cms/site-content/publish')->assertOk();
-
-        $media = CmsMedia::findOrFail($mediaId);
-        $variant = str_replace('_', '-', (string) $media->preferred_variant);
-        $expectedUrl = route('public.media', [$mediaId, $variant]);
         $response = $this->getJson('/api/public/site')->assertOk();
 
         foreach (CmsSiteContent::mediaKeys() as $key) {

@@ -29,6 +29,7 @@ class DemoComprehensiveSeedingTest extends TestCase
         ]);
 
         $this->seed(DatabaseSeeder::class);
+        app(DemoController::class)->seed();
 
         $branch = Branch::where('code', 'TMS-01')->firstOrFail();
         $tables = $this->seededTables();
@@ -109,11 +110,8 @@ class DemoComprehensiveSeedingTest extends TestCase
         $this->assertDatabaseMissing('report_exports', ['id' => $demoExport->id]);
 
         $this->assertSame(0, Branch::withTrashed()->where('code', 'DEMO-DST-'.$branch->code)->count());
-        $mutare = Branch::where('code', 'TMS-02')->firstOrFail();
-        $gweru = Branch::where('code', 'TMS-03')->firstOrFail();
-        $this->assertSame(0, Product::where('branch_id', $mutare->id)->count());
-        $this->assertSame(0, Product::where('branch_id', $gweru->id)->count());
-        $this->assertDatabaseHas('branches', ['id' => $branch->id]);
+        $this->assertSame(0, Branch::withTrashed()->count());
+        $this->assertSame(0, Product::count());
         $this->assertDatabaseHas('users', ['id' => $admin->id]);
     }
 

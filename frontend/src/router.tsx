@@ -8,6 +8,7 @@ import { PlatformShell } from "./components/layout/PlatformShell"
 import { CartDrawerHost } from "./components/public/CartDrawer"
 import { openCartDrawer } from "./lib/cartDrawer"
 import { LoadingState } from "./components/feedback/StateComponents"
+import { SystemNotFound } from "./components/feedback/SystemNotFound"
 
 const HomePage = lazy(() => import("./pages/public/HomePage"))
 const ShopPage = lazy(() => import("./pages/public/ShopPage"))
@@ -71,6 +72,21 @@ function CartRedirect() {
   }, [])
 
   return <Navigate to="/" replace />
+}
+
+const SYSTEM_ROUTE_PREFIXES = ["platform", "app", "admin", "console", "dashboard", "workspace", "system", "erp", "tms", "pos", "inventory", "branches"]
+
+function SystemRouteFallback() {
+  const path = window.location.pathname.replace(/^\/+/, "")
+  const prefix = path.split("/")[0]
+  const isSystemRoute = SYSTEM_ROUTE_PREFIXES.includes(prefix)
+
+  if (!isSystemRoute) {
+    return withSuspense(<NotFoundPage />)
+  }
+
+  const area = prefix === "app" ? "workspace" : prefix === "platform" ? "platform" : "general"
+  return <ProtectedRoute platformOnly={prefix === "platform"}><SystemNotFound area={area} /></ProtectedRoute>
 }
 
 function routeLoading() {
@@ -271,7 +287,7 @@ export const router = createBrowserRouter([
   },
   {
     path: "/app/*",
-    element: <Navigate to="/app" replace />,
+    element: <ProtectedRoute><SystemNotFound area="workspace" /></ProtectedRoute>,
   },
   {
     element: <PlatformShell />,
@@ -296,11 +312,15 @@ export const router = createBrowserRouter([
         path: "/platform/audit",
         element: protectedPage(<PlatformAuditLogPage />, { platformPermission: "platform.audit.view" }),
       },
+      {
+        path: "*",
+        element: <ProtectedRoute platformOnly><SystemNotFound area="platform" /></ProtectedRoute>,
+      },
     ],
   },
   {
     path: "*",
-    element: withSuspense(<NotFoundPage />),
+    element: <SystemRouteFallback />,
   },
     ],
   },

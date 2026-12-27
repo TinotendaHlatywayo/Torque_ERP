@@ -1,10 +1,15 @@
+import { useState } from "react"
 import { Link } from "react-router-dom"
-import { useQuery } from "@tanstack/react-query"
-import { ArrowRight } from "lucide-react"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { ArrowRight, Database, Trash2 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { PageHeader } from "@/components/ui/page-header"
 import { StatCard } from "@/components/ui/stat-card"
 import { useMe } from "@/hooks/useMe"
+import api from "@/lib/api"
+import { apiErrorMessage } from "@/lib/apiErrors"
 import { fetchPlatformBranchReport, fetchPlatformBranches } from "@/lib/platform"
 
 function formatMoney(minor: number | undefined, currency: string): string {
@@ -26,11 +31,16 @@ function statusVariant(status: string): "success" | "signal" | "neutral" {
 }
 
 export default function PlatformLandingPage() {
+  const queryClient = useQueryClient()
   const { data: me } = useMe()
   const isAdmin = Boolean(me?.user.is_platform_admin)
   const canViewBranches = isAdmin || (me?.platform_permissions.includes("platform.branches.view") ?? false)
   const canViewAudit = isAdmin || (me?.platform_permissions.includes("platform.audit.view") ?? false)
   const canViewReports = isAdmin || (me?.platform_permissions.includes("platform.reports.view") ?? false)
+  const canManageDemoData = isAdmin || (me?.platform_permissions.includes("platform.settings.manage") ?? false)
+
+  const [confirmWipeOpen, setConfirmWipeOpen] = useState(false)
+  const [demoFeedback, setDemoFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null)
 
   const branchesQuery = useQuery({
     queryKey: ["platform", "branches"],
@@ -49,6 +59,32 @@ export default function PlatformLandingPage() {
   const activeCount = branches.filter((branch) => branch.status === "active").length
   const currency = reportQuery.data?.overall.currency_codes[0] ?? "USD"
   const firstName = me?.user.name?.split(" ")[0] ?? "admin"
+
+  const refreshAfterDemoChange = () => {
+    void queryClient.invalidateQueries()
+  }
+
+  const seedDemoMutation = useMutation({
+    mutationFn: () => api.post("/api/demo/seed"),
+    onSuccess: (response) => {
+      setDemoFeedback({ type: "success", message: response.data.message || "System demo data seeded." })
+      refreshAfterDemoChange()
+    },
+    onError: (error: unknown) => setDemoFeedback({ type: "error", message: apiErrorMessage(error, "Could not seed system demo data.") }),
+  })
+
+  const wipeDemoMutation = useMutation({
+    mutationFn: () => api.post("/api/demo/wipe"),
+    onSuccess: (response) => {
+      setDemoFeedback({ type: "success", message: response.data.message || "System demo data wiped." })
+      setConfirmWipeOpen(false)
+      refreshAfterDemoChange()
+    },
+    onError: (error: unknown) => setDemoFeedback({ type: "error", message: apiErrorMessage(error, "Could not wipe system demo data.") }),
+  })
+
+  const demoSeeded = branches.some((branch) => branch.demo_seeded)
+  const demoPending = seedDemoMutation.isPending || wipeDemoMutation.isPending
 
   const actions = [
     {
@@ -140,6 +176,59 @@ export default function PlatformLandingPage() {
           ))}
         </div>
 
+        {canManageDemoData ? (
+          <section className="hairline-card rounded-xl p-6">
+            <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+              <div className="flex items-start gap-3">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-green/15 text-brand-green-deep" aria-hidden="true">
+                  <Database className="h-5 w-5" />
+                </span>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="section-title">System demo data</h2>
+                    <Badge variant={demoSeeded ? "success" : "neutral"}>{demoSeeded ? "Seeded" : "Not seeded"}</Badge>
+                  </div>
+                  <p className="mt-1 max-w-2xl text-sm leading-relaxed text-brand-muted">
+                    Seed or wipe demo data for the whole system at once. When no branches exist, seeding creates the two demo branches (Rusape and Mutare); otherwise it populates every registered branch with demo data, catalogue and product images. Wiping clears demo data across all branches and removes any demo-created branches.
+                  </p>
+                </div>
+              </div>
+              <div className="flex shrink-0 flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-h-11 gap-2"
+                  disabled={demoPending}
+                  onClick={() => setConfirmWipeOpen(true)}
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  Wipe demo data
+                </Button>
+                <Button
+                  type="button"
+                  className="min-h-11 gap-2 bg-brand-green-deep text-white hover:bg-brand-green-deep/90"
+                  disabled={demoPending}
+                  onClick={() => {
+                    setDemoFeedback(null)
+                    seedDemoMutation.mutate()
+                  }}
+                >
+                  <Database className="h-4 w-4" aria-hidden="true" />
+                  {seedDemoMutation.isPending ? "Seeding..." : "Seed demo data"}
+                </Button>
+              </div>
+            </div>
+            {demoFeedback ? (
+              <div
+                role={demoFeedback.type === "error" ? "alert" : "status"}
+                className={`mt-4 rounded-lg px-4 py-3 text-sm font-semibold ${demoFeedback.type === "error" ? "bg-destructive/10 text-destructive" : "bg-brand-green/10 text-brand-green-deep"}`}
+              >
+                {demoFeedback.message}
+              </div>
+            ) : null}
+          </section>
+        ) : null}
+
         {canViewBranches ? (
           <section className="hairline-card rounded-xl">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-brand-line px-6 py-5">
@@ -173,6 +262,20 @@ export default function PlatformLandingPage() {
             </div>
           </section>
         ) : null}
+
+        <ConfirmDialog
+          open={confirmWipeOpen}
+          onOpenChange={setConfirmWipeOpen}
+          title="Wipe system demo data?"
+          description="This clears demo business data across every branch and removes branches that were created by demo seeding. Your platform administrator login and manually created branches stay intact."
+          confirmLabel="Wipe demo data"
+          destructive
+          pending={wipeDemoMutation.isPending}
+          onConfirm={() => {
+            setDemoFeedback(null)
+            wipeDemoMutation.mutate()
+          }}
+        />
       </div>
     </div>
   )

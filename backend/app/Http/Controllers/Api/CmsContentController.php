@@ -161,13 +161,18 @@ class CmsContentController extends Controller
             ->where('is_public', true)->where('is_active', true)
             ->whereHas('branch', fn ($query) => $query->where('slug', config('catalog.public_branch_slug'))
                 ->where('status', Branch::STATUS_ACTIVE))->exists();
-        $isPublishedSiteMedia = CmsSiteContent::query()->where('key', 'default')
-            ->whereNotNull('published_content')
-            ->where(function ($query) use ($cmsMedia): void {
-                foreach (CmsSiteContent::mediaKeys() as $key) {
-                    $query->orWhereJsonContains('published_content->'.$key, $cmsMedia->id);
-                }
-            })->exists();
+        $site = CmsSiteContent::query()->where('key', 'default')->whereNotNull('published_content')->first();
+        $publishedContent = $site?->published_content ?? [];
+        $isPublishedSiteMedia = false;
+
+        foreach (CmsSiteContent::mediaKeys() as $key) {
+            $value = (string) ($publishedContent[$key] ?? '');
+            if ($value !== '' && (str_contains($value, '/media/'.$cmsMedia->id.'/') || str_contains($value, '/media/'.$cmsMedia->id))) {
+                $isPublishedSiteMedia = true;
+
+                break;
+            }
+        }
         abort_unless($isPublishedPageMedia || $isPublishedProductMedia || $isPublishedSiteMedia, 404);
 
         $variant = str_replace('-', '_', $variant);

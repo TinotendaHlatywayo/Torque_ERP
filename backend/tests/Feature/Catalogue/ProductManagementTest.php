@@ -59,7 +59,7 @@ class ProductManagementTest extends TestCase
             ->assertJsonPath('data.sku', 'OF-100')
             ->assertJsonPath('data.barcode', '1234567890')
             ->assertJsonPath('data.selling_price_minor', 1234)
-            ->assertJsonPath('data.selling_price', '12.34')
+            ->assertJsonPath('data.selling_price', '$12.34')
             ->assertJsonPath('data.currency_code', 'USD')
             ->assertJsonPath('data.stock.quantity_on_hand', '0.0000')
             ->assertJsonPath('data.stock.reorder_level', '2.0000')
@@ -289,7 +289,7 @@ class ProductManagementTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.name', 'Updated Product')
             ->assertJsonPath('data.selling_price_minor', 2005)
-            ->assertJsonPath('data.selling_price', '20.05')
+            ->assertJsonPath('data.selling_price', '$20.05')
             ->assertJsonPath('data.stock.reorder_level', '7.5000')
             ->assertJsonPath('data.is_active', false);
 

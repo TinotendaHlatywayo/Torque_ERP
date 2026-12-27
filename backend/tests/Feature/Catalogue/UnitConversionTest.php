@@ -50,7 +50,7 @@ class UnitConversionTest extends TestCase
             ->assertJsonPath('data.unit.code', 'BOX')
             ->assertJsonPath('data.conversion_factor', '10.000000')
             ->assertJsonPath('data.selling_price_minor', 9950)
-            ->assertJsonPath('data.selling_price', '99.50')
+            ->assertJsonPath('data.selling_price', '$99.50')
             ->assertJsonPath('data.is_active', true);
 
         $this->assertDatabaseHas('audit_logs', ['action' => 'product_unit.created']);

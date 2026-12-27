@@ -121,13 +121,18 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::get('/user', MeController::class);
     Route::put('/user/profile', [MeController::class, 'update']);
 
+    Route::post('/demo/seed', [DemoController::class, 'seed'])
+        ->middleware('platform.permission:platform.settings.manage');
+    Route::post('/demo/wipe', [DemoController::class, 'wipe'])
+        ->middleware('platform.permission:platform.settings.manage');
+
     Route::prefix('branches/{branch}')
         ->middleware('branch.context')
         ->scopeBindings()
         ->group(function () {
-            Route::post('/demo/seed', [DemoController::class, 'seed'])
+            Route::post('/demo/seed', [DemoController::class, 'seedBranchEndpoint'])
                 ->middleware('platform.permission:platform.settings.manage');
-            Route::post('/demo/wipe', [DemoController::class, 'wipe'])
+            Route::post('/demo/wipe', [DemoController::class, 'wipeBranchEndpoint'])
                 ->middleware('platform.permission:platform.settings.manage');
             Route::get('/users', [BranchUserController::class, 'index'])
                 ->middleware('branch.permission:branch.users.view');

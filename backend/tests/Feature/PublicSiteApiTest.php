@@ -155,7 +155,7 @@ class PublicSiteApiTest extends TestCase
             ['id', 'name', 'slug', 'category_name', 'category_slug', 'short_description', 'price', 'price_value', 'currency_code', 'image_url', 'image_alt', 'can_reserve', 'specs', 'low_stock', 'low_stock_quantity', 'family_key', 'family_name', 'variant_count', 'from_price', 'from_price_value', 'highlight_slug', 'variants'],
             array_keys($response->json('data.0')),
         );
-        $this->assertSame('12.50', $response->json('data.0.price'));
+        $this->assertSame('$12.50', $response->json('data.0.price'));
         $this->assertSame(1250, $response->json('data.0.price_value'));
         $this->assertTrue($response->json('data.0.can_reserve'));
         $this->assertContains('Filters', $response->json('data.0.specs'));
@@ -319,7 +319,7 @@ class PublicSiteApiTest extends TestCase
             ->assertHeader('Referrer-Policy', 'no-referrer');
         $this->assertTrue(Str::isUuid($response->json('idempotency_key')));
         $this->assertSame(['slug', 'name', 'price', 'price_value', 'currency_code', 'can_reserve'], array_keys($response->json('product')));
-        $response->assertJsonPath('product.price', '12.50')
+        $response->assertJsonPath('product.price', '$12.50')
             ->assertJsonPath('product.can_reserve', true);
         $this->assertStringNotContainsString('quantity_on_hand', $response->getContent());
         $this->assertStringNotContainsString('PRIVATE INTERNAL DESCRIPTION', $response->getContent());
@@ -349,7 +349,7 @@ class PublicSiteApiTest extends TestCase
         $this->assertNull($response->json('payment_url'));
         $this->assertSame(['number', 'status', 'amount', 'currency_code', 'expires_at'], array_keys($response->json('reservation')));
         $response->assertJsonPath('reservation.status', 'awaiting_payment')
-            ->assertJsonPath('reservation.amount', '25.00');
+            ->assertJsonPath('reservation.amount', '$25.00');
         $reservation = Reservation::firstOrFail();
         $response->assertJsonPath('reservation.number', $reservation->reservation_number);
         $this->assertSame('2.0000', (string) StockLevel::firstOrFail()->quantity_reserved);
@@ -398,7 +398,7 @@ class PublicSiteApiTest extends TestCase
         $status = $this->getJson('/api/public/reservations/'.$token)->assertOk();
         $status->assertJsonPath('reservation.product_name', 'Air Filter')
             ->assertJsonPath('reservation.quantity', '2')
-            ->assertJsonPath('reservation.amount', '25.00')
+            ->assertJsonPath('reservation.amount', '$25.00')
             ->assertJsonPath('reservation.status', 'awaiting_payment')
             ->assertJsonPath('reservation.can_cancel', true);
         $this->assertSame(['number', 'product_name', 'quantity', 'amount', 'currency_code', 'status', 'payment_status', 'expires_at', 'can_cancel'], array_keys($status->json('reservation')));

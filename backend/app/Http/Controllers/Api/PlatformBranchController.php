@@ -20,6 +20,7 @@ class PlatformBranchController extends Controller
 
         $branches = Branch::query()
             ->with(['platform:id,name', 'approver:id,name', 'suspender:id,name'])
+            ->where('code', 'not like', 'DEMO-DST-%')
             ->when(is_string($status) && $status !== '', fn ($query) => $query->where('status', $status))
             ->orderBy('name')
             ->get();

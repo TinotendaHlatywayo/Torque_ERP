@@ -1,12 +1,9 @@
-import { Suspense, lazy, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Suspense, lazy } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { toast } from 'sonner'
 import { AppShell } from '@/components/layout/AppShell'
 import { EmptyState, ErrorState, LoadingState, PermissionDeniedState } from '@/components/feedback/StateComponents'
-import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { StatCard } from '@/components/ui/stat-card'
-import { Button } from '@/components/ui/button'
 import { Reveal } from '@/components/ui/Reveal'
 import { useMe } from '@/hooks/useMe'
 import api from '@/lib/api'
@@ -19,17 +16,12 @@ const IntelligenceCharts = lazy(async () => {
 })
 
 export default function DashboardPage() {
-  const queryClient = useQueryClient()
-  const [isProcessing, setIsProcessing] = useState(false)
-  const [confirmWipeOpen, setConfirmWipeOpen] = useState(false)
-
   const meQuery = useMe()
   const branch = meQuery.data?.branches[0]
   const branchId = branch?.id
   const canViewReports = branch?.permissions.includes('branch.reports.view') ?? false
   const canViewFinance = branch?.permissions.includes('branch.finance.view') ?? false
   const canViewInventory = branch?.permissions.includes('branch.inventory.view') ?? false
-  const canManageDemoData = meQuery.data?.platform_permissions.includes('platform.settings.manage') ?? false
 
   const metricsQuery = useQuery({
     queryKey: ['dashboard-v2', branchId],
@@ -39,50 +31,6 @@ export default function DashboardPage() {
     },
     enabled: Boolean(branchId && (canViewFinance || canViewInventory)),
   })
-
-  const invalidateBranchData = async () => {
-    if (!branchId) return
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['catalogue', branchId] }),
-      queryClient.invalidateQueries({ queryKey: ['stock-products', branchId] }),
-      queryClient.invalidateQueries({ queryKey: ['pos-products', branchId] }),
-      queryClient.invalidateQueries({ queryKey: ['customers', branchId] }),
-      queryClient.invalidateQueries({ queryKey: ['stock-levels', branchId] }),
-      queryClient.invalidateQueries({ queryKey: ['stock-movements', branchId] }),
-      queryClient.invalidateQueries({ queryKey: ['catalogue-search', branchId] }),
-      queryClient.invalidateQueries({ queryKey: ['sales', branchId] }),
-      queryClient.invalidateQueries({ queryKey: ['dashboard-v2', branchId] }),
-    ])
-  }
-
-  const handleSeedDemoData = async () => {
-    if (!branchId || !canManageDemoData) return
-    setIsProcessing(true)
-    try {
-      const response = await api.post(`/api/branches/${branchId}/demo/seed`)
-      toast.success('Demo data seeded', { description: response.data.message || undefined })
-      await invalidateBranchData()
-    } catch (error: unknown) {
-      toast.error('Demo seed failed', { description: apiErrorMessage(error) })
-    } finally {
-      setIsProcessing(false)
-    }
-  }
-
-  const handleWipeDemoData = async () => {
-    if (!branchId || !canManageDemoData) return
-    setIsProcessing(true)
-    try {
-      const response = await api.post(`/api/branches/${branchId}/demo/wipe`)
-      toast.success('Demo data wiped', { description: response.data.message || undefined })
-      setConfirmWipeOpen(false)
-      await invalidateBranchData()
-    } catch (error: unknown) {
-      toast.error('Demo wipe failed', { description: apiErrorMessage(error) })
-    } finally {
-      setIsProcessing(false)
-    }
-  }
 
   if (!meQuery.data) {
     return (
@@ -151,14 +99,6 @@ export default function DashboardPage() {
                   </span>
                   <span className="inline-flex items-center rounded-full border border-brand-line bg-background px-3 py-1.5 text-xs font-semibold text-muted-foreground">{branch.code}</span>
                 </div>
-              </div>
-              <div className="flex flex-wrap items-center gap-3">
-                {canManageDemoData ? (
-                  <>
-                    <Button variant="outline" className="min-h-11 rounded-xl" onClick={() => setConfirmWipeOpen(true)} disabled={isProcessing}>Wipe demo data</Button>
-                    <Button className="min-h-11 rounded-xl bg-brand-green text-white hover:bg-brand-green-deep" onClick={() => void handleSeedDemoData()} disabled={isProcessing}>Seed demo data</Button>
-                  </>
-                ) : null}
               </div>
             </div>
           </div>
@@ -236,16 +176,6 @@ export default function DashboardPage() {
           <EmptyState title="No report access" description="Your role does not include report, finance or inventory permissions." />
         ) : null}
 
-        <ConfirmDialog
-          open={confirmWipeOpen}
-          onOpenChange={setConfirmWipeOpen}
-          title="Wipe demo data?"
-          description="This clears demo business data, including the demo destination branch. Your main branch, admin login and audit history remain."
-          confirmLabel="Wipe demo data"
-          destructive
-          pending={isProcessing}
-          onConfirm={() => void handleWipeDemoData()}
-        />
       </div>
     </AppShell>
   )

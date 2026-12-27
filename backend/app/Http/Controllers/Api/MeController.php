@@ -55,7 +55,7 @@ class MeController extends Controller
             ->with('branch')
             ->orderBy('created_at')
             ->get()
-            ->filter(fn ($membership) => $membership->branch !== null);
+            ->filter(fn ($membership) => $membership->branch !== null && ! str_starts_with($membership->branch->code, 'DEMO-DST-'));
 
         $impersonatorId = $request->hasSession() ? $request->session()->get('platform.impersonator_id') : null;
         $impersonatedBranchId = $request->hasSession() ? $request->session()->get('platform.impersonated_branch_id') : null;

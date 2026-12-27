@@ -35,6 +35,7 @@ use App\Models\Sale;
 use App\Models\SaleItem;
 use App\Models\SaleReturn;
 use App\Models\ServiceJob;
+use App\Models\Setting;
 use App\Models\StockLevel;
 use App\Models\StockMovement;
 use App\Models\Stocktake;
@@ -89,56 +90,44 @@ class DemoController extends Controller
             ]);
         }
 
-        $branchDefinitions = config('seeding.branches', [
-            ['code' => 'TMS-01', 'name' => 'TMS Rusape Main Branch', 'slug' => 'tms-rusape-main'],
-            ['code' => 'TMS-02', 'name' => 'TMS Mutare Main Branch', 'slug' => 'tms-mutare-main'],
-        ]);
+        $createdBranchIds = [];
+        $branches = Branch::where('code', 'not like', 'DEMO-DST-%')->get()->values()->all();
 
-        $actor = $this->resolveActor(Branch::first() ?? Branch::create([
-            'platform_id' => $platform->id,
-            'name' => 'TMS Rusape Main Branch',
-            'code' => 'TMS-01',
-            'slug' => 'tms-rusape-main',
-            'status' => Branch::STATUS_ACTIVE,
-            'approved_at' => now(),
-        ]), false);
+        if ($branches === []) {
+            $definitions = array_slice(config('seeding.branches', []), 0, 2);
+            foreach ($definitions as $definition) {
+                $branch = Branch::create([
+                    'platform_id' => $platform->id,
+                    'name' => $definition['name'],
+                    'code' => $definition['code'],
+                    'slug' => $definition['slug'],
+                    'timezone' => 'Africa/Harare',
+                    'currency_code' => 'USD',
+                    'status' => Branch::STATUS_ACTIVE,
+                    'approved_at' => now(),
+                ]);
+                $branches[] = $branch;
+                $createdBranchIds[] = $branch->id;
+            }
+        }
 
-        DB::transaction(function () use ($platform, $branchDefinitions, $actor): void {
-            foreach ($branchDefinitions as $definition) {
-                $branch = Branch::firstOrCreate(
-                    ['code' => $definition['code']],
-                    [
-                        'platform_id' => $platform->id,
-                        'name' => $definition['name'],
-                        'slug' => $definition['slug'],
-                        'timezone' => 'Africa/Harare',
-                        'currency_code' => 'USD',
-                        'status' => Branch::STATUS_ACTIVE,
-                        'approved_at' => now(),
-                    ]
-                );
+        if ($branches === []) {
+            throw new \RuntimeException('No branches are available for demo seeding.');
+        }
 
+        $actor = $this->resolveActor($branches[0], false);
+        $branchCount = count($branches);
+
+        DB::transaction(function () use ($branches, $actor, $platform, $createdBranchIds): void {
+            foreach ($branches as $branch) {
                 $this->seedBranch($branch, $actor);
-
-                $credentials = config('seeding.branch_admins.'.$branch->slug);
-                if (is_array($credentials)) {
-                    $target = User::firstOrCreate(
-                        ['email' => $credentials['email']],
-                        [
-                            'name' => 'Branch Administrator - '.$branch->name,
-                            'password' => Hash::make($credentials['password']),
-                            'is_active' => true,
-                            'is_platform_admin' => false,
-                        ]
-                    );
-                    $target->forceFill([
-                        'password' => Hash::make($credentials['password']),
-                        'is_active' => true,
-                    ])->save();
-                    $this->ensureMembership($branch, $target, Roles::ADMIN);
-                }
+                $this->ensureBranchAdministrator($branch);
 
                 $branch->forceFill(['demo_seeded_at' => now()])->save();
+            }
+
+            if ($createdBranchIds !== []) {
+                $this->storeDemoCreatedBranchIds($platform, $createdBranchIds);
             }
         });
 
@@ -146,17 +135,95 @@ class DemoController extends Controller
             Artisan::call('catalogue:import', ['--apply' => true, '--hide-others' => true]);
         }
 
+        PublicSiteController::flushCache();
+
         return response()->json([
             'success' => true,
-            'message' => 'Demo data, Rusape & Mutare branches, catalogue, and product images seeded successfully.',
+            'branches_seeded' => $branchCount,
+            'message' => 'System demo data seeded across '.$branchCount.' branch'.($branchCount === 1 ? '' : 'es').', including catalogue and product images.',
         ]);
     }
 
-    private function seedBranch(Branch $branch, User $actor): void
+    private function ensureBranchAdministrator(Branch $branch): void
+    {
+        $credentials = config('seeding.branch_admins.'.$branch->slug);
+
+        if (! is_array($credentials)) {
+            return;
+        }
+
+        $target = User::firstOrCreate(
+            ['email' => $credentials['email']],
+            [
+                'name' => 'Branch Administrator - '.$branch->name,
+                'password' => Hash::make($credentials['password']),
+                'is_active' => true,
+                'is_platform_admin' => false,
+            ]
+        );
+        $target->forceFill([
+            'password' => Hash::make($credentials['password']),
+            'is_active' => true,
+        ])->save();
+        $this->ensureMembership($branch, $target, Roles::ADMIN);
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function demoCreatedBranchIds(?Platform $platform): array
+    {
+        if (! $platform) {
+            return [];
+        }
+
+        $setting = Setting::where('scope_type', 'platform')
+            ->where('scope_id', (string) $platform->id)
+            ->where('key', 'demo_created_branch_ids')
+            ->first();
+
+        if (! $setting) {
+            return [];
+        }
+
+        $value = $setting->value;
+
+        return is_array($value) ? array_values(array_map('strval', $value['value'] ?? [])) : [];
+    }
+
+    /**
+     * @param  array<int, string>  $ids
+     */
+    private function storeDemoCreatedBranchIds(Platform $platform, array $ids): void
+    {
+        Setting::updateOrCreate(
+            [
+                'scope_type' => 'platform',
+                'scope_id' => (string) $platform->id,
+                'key' => 'demo_created_branch_ids',
+            ],
+            ['value' => ['value' => $ids]],
+        );
+    }
+
+    private function clearDemoCreatedBranchIds(?Platform $platform): void
+    {
+        if (! $platform) {
+            return;
+        }
+
+        DB::table('settings')
+            ->where('scope_type', 'platform')
+            ->where('scope_id', (string) $platform->id)
+            ->where('key', 'demo_created_branch_ids')
+            ->delete();
+    }
+
+    private function seedBranch(Branch $branch, User $actor, ?Branch $destinationOverride = null): void
     {
         $this->ensureMembership($branch, $actor, Roles::ADMIN);
 
-        $destination = $this->ensureDestinationBranch($branch, $actor);
+        $destination = $destinationOverride ?? $this->ensureDestinationBranch($branch, $actor);
         $users = $this->seedUsers($branch);
         $products = $this->seedCatalogue($branch, $actor, $destination);
         $accounts = $this->seedFinance($branch, $actor);
@@ -169,10 +236,56 @@ class DemoController extends Controller
         $this->seedTasks($branch, $actor, $users['manager']);
     }
 
+    public function seedBranchEndpoint(Branch $branch): JsonResponse
+    {
+        DB::transaction(function () use ($branch): void {
+            $actor = $this->resolveActor($branch, true);
+            $this->seedBranch($branch, $actor);
+            $branch->forceFill(['demo_seeded_at' => now()])->save();
+        });
+
+        if (! app()->environment('testing') && is_file(database_path('seeders/data/taziva_catalogue.json'))) {
+            Artisan::call('catalogue:import', ['--apply' => true, '--hide-others' => true]);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Demo data seeded successfully for '.$branch->name.'.',
+        ]);
+    }
+
     public function wipe(): JsonResponse
     {
-        $branch = $this->resolveBranch();
+        $platform = Platform::first();
+        $branches = Branch::where('code', 'not like', 'DEMO-DST-%')->get()->values()->all();
+        $demoCreatedBranchIds = $this->demoCreatedBranchIds($platform);
 
+        DB::transaction(function () use ($branches, $demoCreatedBranchIds, $platform): void {
+            foreach ($branches as $branch) {
+                $this->wipeBranch($branch);
+                $branch->forceFill(['demo_seeded_at' => null])->save();
+
+                if (in_array($branch->id, $demoCreatedBranchIds, true)) {
+                    DB::table('branch_users')->where('branch_id', $branch->id)->delete();
+                    DB::table('settings')->where('scope_type', 'branch')->where('scope_id', $branch->id)->delete();
+                    Branch::withTrashed()->where('id', $branch->id)->forceDelete();
+                }
+            }
+
+            $this->clearDemoCreatedBranchIds($platform);
+        });
+
+        PublicSiteController::flushCache();
+
+        return response()->json([
+            'success' => true,
+            'branches_wiped' => count($branches),
+            'message' => 'System demo data wiped across '.count($branches).' branch'.(count($branches) === 1 ? '' : 'es').'.',
+        ]);
+    }
+
+    public function wipeBranchEndpoint(Branch $branch): JsonResponse
+    {
         DB::transaction(function () use ($branch): void {
             $this->wipeBranch($branch);
             $branch->forceFill(['demo_seeded_at' => null])->save();
