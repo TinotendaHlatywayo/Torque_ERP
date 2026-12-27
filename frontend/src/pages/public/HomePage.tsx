@@ -111,15 +111,8 @@ const FALLBACK_SHOWCASE = [
 
 
 
-const TILE_PHOTOS = [
-  "/images/ai_images/car-care-kit.jpg",
-  "/images/ai_images/ac-compressor.jpg",
-  "/images/ai_images/car-battery.jpg",
-  "/images/ai_images/bonnet.jpg",
-]
-
-const PART_FALLBACK = "/images/ai_images/brake-pad-set.jpg"
-const IMAGE_FALLBACK = "/images/site/shop-interior.jpg"
+const DEFAULT_PART_FALLBACK = "/images/ai_images/brake-pad-set.jpg"
+const DEFAULT_IMAGE_FALLBACK = "/images/site/shop-interior.jpg"
 
 const PART_PHOTOS: Record<string, string> = {
   "brake disc": "/images/ai_images/brake-disc.jpg",
@@ -303,7 +296,7 @@ function priceLabel(product: ProductSummary): string {
 }
 
 function productImage(product: ProductSummary): string {
-  return normalisePublicImageUrl(product.image_url) ?? PART_FALLBACK
+  return normalisePublicImageUrl(product.image_url) ?? DEFAULT_PART_FALLBACK
 }
 
 function pairsFor(product: ProductSummary, products: ProductSummary[]): ProductSummary[] {
@@ -407,6 +400,9 @@ export default function HomePage() {
   const site = siteQuery.data
   const products = useMemo(() => productsQuery.data?.data.flatMap((family) => family.variants) ?? [], [productsQuery.data])
   const images = useMemo(() => site?.content.images ?? {}, [site?.content.images])
+  const tilePhotos = [images.home_tile_1_media_id?.url, images.home_tile_2_media_id?.url, images.home_tile_3_media_id?.url, images.home_tile_4_media_id?.url].filter((url): url is string => Boolean(url))
+  const partFallback = images.home_part_fallback_media_id?.url ?? DEFAULT_PART_FALLBACK
+  const imageFallback = images.home_image_fallback_media_id?.url ?? DEFAULT_IMAGE_FALLBACK
   const text = (key: string, fallback: string): string => site?.content.text[key] || fallback
   const reservationMinutes = site?.reservation_minutes ?? 15
   const currency = site?.branch.currency_code ?? cart.lines[0]?.currencyCode ?? "USD"
@@ -456,7 +452,7 @@ export default function HomePage() {
     normalisePublicImageUrl(family.image_url) ||
     PART_PHOTOS[family.family_name.toLowerCase().trim()] ||
     catalogueSlides[index % Math.max(catalogueSlides.length, 1)]?.image ||
-    PART_FALLBACK
+    partFallback
 
   const symptomChecks = SYMPTOMS[symptom]?.checks ?? []
   const symptomQueries = useQueries({
@@ -515,7 +511,7 @@ export default function HomePage() {
   const tileSource = (name: string, index: number): string => {
     const product = products.find((item) => item.category_name === name && item.image_url)
     if (product) return productImage(product)
-    return TILE_PHOTOS[index % TILE_PHOTOS.length]
+    return tilePhotos[index % Math.max(tilePhotos.length, 1)]
   }
 
   const suggestions = useMemo(() => {
@@ -708,7 +704,7 @@ export default function HomePage() {
       return
     }
     image.dataset.fallback = "1"
-    image.src = IMAGE_FALLBACK
+    image.src = imageFallback
     image.classList.add("ld")
   }
 
@@ -1438,7 +1434,7 @@ export default function HomePage() {
                 {cart.lines.map((line) => (
                   <li key={line.productSlug}>
                     <div className="th">
-                      <img src={line.imageUrl || PART_FALLBACK} alt="" width="64" height="64" loading="lazy" decoding="async" onError={onImageError} />
+                      <img src={line.imageUrl || partFallback} alt="" width="64" height="64" loading="lazy" decoding="async" onError={onImageError} />
                     </div>
                     <div>
                       <b>{line.name}</b>
