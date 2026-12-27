@@ -107,8 +107,9 @@ const FALLBACK_SHOWCASE = [
   "/images/products/air-filter.webp",
 ]
 
-const PART_FALLBACK = "/images/ai_images/brake-pad-set.jpg"
-const IMAGE_FALLBACK = "/images/site/shop-interior.jpg"
+
+
+
 
 const TILE_PHOTOS = [
   "/images/ai_images/car-care-kit.jpg",
@@ -116,6 +117,9 @@ const TILE_PHOTOS = [
   "/images/ai_images/car-battery.jpg",
   "/images/ai_images/bonnet.jpg",
 ]
+
+const PART_FALLBACK = "/images/ai_images/brake-pad-set.jpg"
+const IMAGE_FALLBACK = "/images/site/shop-interior.jpg"
 
 const PART_PHOTOS: Record<string, string> = {
   "brake disc": "/images/ai_images/brake-disc.jpg",

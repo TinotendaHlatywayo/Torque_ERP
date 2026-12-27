@@ -126,6 +126,18 @@ class CmsSiteContent extends Model
             'about_media_id' => null,
             'services_media_id' => null,
             'contact_media_id' => null,
+            'home_tile_1_media_id' => '/images/ai_images/car-care-kit.jpg',
+            'home_tile_2_media_id' => '/images/ai_images/ac-compressor.jpg',
+            'home_tile_3_media_id' => '/images/ai_images/car-battery.jpg',
+            'home_tile_4_media_id' => '/images/ai_images/bonnet.jpg',
+            'home_part_fallback_media_id' => '/images/ai_images/brake-pad-set.jpg',
+            'home_image_fallback_media_id' => '/images/site/shop-interior.jpg',
+            'home_tile_1_alt' => 'Taziva Motor Spares tile 1',
+            'home_tile_2_alt' => 'Taziva Motor Spares tile 2',
+            'home_tile_3_alt' => 'Taziva Motor Spares tile 3',
+            'home_tile_4_alt' => 'Taziva Motor Spares tile 4',
+            'home_part_fallback_alt' => 'Brake pad set fallback',
+            'home_image_fallback_alt' => 'Shop interior fallback',
             'home_hero_image_alt' => 'Brake pads ready for collection',
             'about_image_alt' => 'Taziva Motor Spares team and workshop',
             'services_image_alt' => 'Motor spares and workshop support',
@@ -150,6 +162,13 @@ class CmsSiteContent extends Model
             $keys[] = "home_hero_slide_{$slide}_media_id";
         }
 
+        $keys[] = 'home_tile_1_media_id';
+        $keys[] = 'home_tile_2_media_id';
+        $keys[] = 'home_tile_3_media_id';
+        $keys[] = 'home_tile_4_media_id';
+        $keys[] = 'home_part_fallback_media_id';
+        $keys[] = 'home_image_fallback_media_id';
+
         return $keys;
     }
 
@@ -160,6 +179,13 @@ class CmsSiteContent extends Model
         for ($slide = 2; $slide <= self::HERO_SLIDE_COUNT; $slide++) {
             $keys[] = "home_hero_slide_{$slide}_image_alt";
         }
+
+        $keys[] = 'home_tile_1_alt';
+        $keys[] = 'home_tile_2_alt';
+        $keys[] = 'home_tile_3_alt';
+        $keys[] = 'home_tile_4_alt';
+        $keys[] = 'home_part_fallback_alt';
+        $keys[] = 'home_image_fallback_alt';
 
         return $keys;
     }
@@ -176,6 +202,12 @@ class CmsSiteContent extends Model
             'about_media_id' => 'about_image_alt',
             'services_media_id' => 'services_image_alt',
             'contact_media_id' => 'contact_image_alt',
+            'home_tile_1_media_id' => 'home_tile_1_alt',
+            'home_tile_2_media_id' => 'home_tile_2_alt',
+            'home_tile_3_media_id' => 'home_tile_3_alt',
+            'home_tile_4_media_id' => 'home_tile_4_alt',
+            'home_part_fallback_media_id' => 'home_part_fallback_alt',
+            'home_image_fallback_media_id' => 'home_image_fallback_alt',
             default => 'logo_alt',
         };
     }
@@ -199,6 +231,13 @@ class CmsSiteContent extends Model
                 'alt' => (string) $defaults[$altKey],
             ];
         }
+
+        $images['home_tile_1_media_id'] = ['url' => '/images/ai_images/car-care-kit.jpg', 'alt' => 'Taziva Motor Spares tile 1'];
+        $images['home_tile_2_media_id'] = ['url' => '/images/ai_images/ac-compressor.jpg', 'alt' => 'Taziva Motor Spares tile 2'];
+        $images['home_tile_3_media_id'] = ['url' => '/images/ai_images/car-battery.jpg', 'alt' => 'Taziva Motor Spares tile 3'];
+        $images['home_tile_4_media_id'] = ['url' => '/images/ai_images/bonnet.jpg', 'alt' => 'Taziva Motor Spares tile 4'];
+        $images['home_part_fallback_media_id'] = ['url' => '/images/ai_images/brake-pad-set.jpg', 'alt' => 'Brake pad set fallback'];
+        $images['home_image_fallback_media_id'] = ['url' => '/images/site/shop-interior.jpg', 'alt' => 'Shop interior fallback'];
 
         return $images;
     }

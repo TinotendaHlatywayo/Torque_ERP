@@ -44,6 +44,13 @@ const heroSlideImages: SiteImageField[] = heroSlideParts.map((part, index) => {
   }
 })
 
+const tileImages: SiteImageField[] = [
+  { key: "home_tile_1_media_id", label: "Home tile 1", altKey: "home_tile_1_alt", defaultUrl: "/images/ai_images/car-care-kit.jpg", defaultAlt: "Taziva Motor Spares tile 1", fit: "cover" },
+  { key: "home_tile_2_media_id", label: "Home tile 2", altKey: "home_tile_2_alt", defaultUrl: "/images/ai_images/ac-compressor.jpg", defaultAlt: "Taziva Motor Spares tile 2", fit: "cover" },
+  { key: "home_tile_3_media_id", label: "Home tile 3", altKey: "home_tile_3_alt", defaultUrl: "/images/ai_images/car-battery.jpg", defaultAlt: "Taziva Motor Spares tile 3", fit: "cover" },
+  { key: "home_tile_4_media_id", label: "Home tile 4", altKey: "home_tile_4_alt", defaultUrl: "/images/ai_images/bonnet.jpg", defaultAlt: "Taziva Motor Spares tile 4", fit: "cover" },
+]
+
 const sitePageGroups: SitePageGroup[] = [
   {
     label: "Global",
@@ -56,7 +63,7 @@ const sitePageGroups: SitePageGroup[] = [
   {
     label: "Home",
     fields: ["home_meta_title", "home_meta_description", "home_eyebrow", "home_heading", "home_heading_accent", "home_intro", "home_search_title", "home_search_subtitle", "home_search_placeholder", "home_shop_button", "home_account_button", "home_benefit_one_title", "home_benefit_one_body", "home_benefit_two_title", "home_benefit_two_body", "home_benefit_three_title", "home_benefit_three_body", "home_browse_eyebrow", "home_browse_heading", "home_featured_eyebrow", "home_featured_heading"],
-    images: heroSlideImages,
+    images: [...heroSlideImages, ...tileImages],
   },
   {
     label: "About",

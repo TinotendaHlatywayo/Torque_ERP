@@ -57,6 +57,6 @@ class SiteContent
             ? $preferred
             : (isset($variants['960_webp']) ? '960_webp' : (isset($variants['960_avif']) ? '960_avif' : 'original'));
 
-        return route('public.media', [$media->id, str_replace('_', '-', $variant)]);
+        return route('public.media', [$media->id, str_replace('_', '-', $variant)], false);
     }
 }
