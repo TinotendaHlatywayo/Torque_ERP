@@ -1,6 +1,6 @@
 <?php
 
-$allowedOrigins = [env('FRONTEND_URL', 'http://localhost:3000')];
+$allowedOrigins = [env('FRONTEND_URL', 'http://localhost:3000'), 'http://2.29.105.213.sslip.io'];
 
 if (env('APP_ENV', 'production') === 'local') {
     $allowedOrigins = array_merge($allowedOrigins, [
@@ -30,9 +30,9 @@ return [
 
     'allowed_methods' => ['*'],
 
-    'allowed_origins' => [],
+    'allowed_origins' => $allowedOrigins,
 
-    'allowed_origins_patterns' => ['#.*#'],
+    'allowed_origins_patterns' => [],
 
     'allowed_headers' => ['*'],
 
