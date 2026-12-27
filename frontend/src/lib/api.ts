@@ -1,12 +1,8 @@
 import axios from 'axios'
 import type { QueryClient } from '@tanstack/react-query'
 
-const defaultBaseURL = import.meta.env.DEV
-  ? `${window.location.protocol}//${window.location.hostname}:8000`
-  : ""
-
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || defaultBaseURL,
+  baseURL: import.meta.env.VITE_API_BASE_URL || "",
   withCredentials: true,
   withXSRFToken: true,
   headers: {
