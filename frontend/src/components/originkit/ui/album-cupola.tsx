@@ -1922,7 +1922,7 @@ export default function AlbumCupola(props: AlbumCupolaProps) {
                 gl.uniform1i(U.uSel, 2)
                 gl.drawElementsInstanced(gl.TRIANGLES, slabLods[fine * 2 + 1], gl.UNSIGNED_SHORT, slabLods[fine * 2] * 2, L.n)
             }
-            gl.uniform1i(U.uSel, hero >= 0 ? 1 : 0)
+            gl.uniform1i(U.uSel, hero >= 0 ? (mode === 2 ? 2 : 1) : 0)
             gl.drawElementsInstanced(gl.TRIANGLES, slabLods[lod * 2 + 1], gl.UNSIGNED_SHORT, slabLods[lod * 2] * 2, L.n)
             // the near wall, fading as the camera flies through it: only in transit (at rest
             // inside it is behind the camera)
@@ -1931,7 +1931,7 @@ export default function AlbumCupola(props: AlbumCupolaProps) {
                 gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
                 gl.depthMask(false)
                 gl.uniform1i(U.uPass, 1)
-                gl.uniform1i(U.uSel, 1)
+                gl.uniform1i(U.uSel, mode === 2 ? 2 : 1)
                 gl.drawElementsInstanced(gl.TRIANGLES, slabLods[fine * 2 + 1], gl.UNSIGNED_SHORT, slabLods[fine * 2] * 2, L.n)
                 gl.depthMask(true)
                 gl.disable(gl.BLEND)
