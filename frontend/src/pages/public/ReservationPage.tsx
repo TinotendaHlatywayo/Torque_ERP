@@ -1,3 +1,4 @@
+import { cmsText, useCmsText } from '@/lib/cmsText'
 import { useState, type FormEvent } from "react"
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { Link, useNavigate, useParams } from "react-router-dom"
@@ -63,6 +64,7 @@ function Field({ id, label, value, onChange, error, type = "text", required, pla
 }
 
 export default function ReservationPage() {
+  useCmsText()
   const { slug = "" } = useParams()
   const navigate = useNavigate()
   usePageMeta(
@@ -148,9 +150,9 @@ export default function ReservationPage() {
       <div className="mx-auto w-full max-w-3xl px-5 py-10 sm:px-6 lg:px-8 lg:py-14">
         <nav aria-label="Breadcrumb" className="text-sm text-brand-ink/70">
           <ol className="flex flex-wrap items-center gap-2">
-            <li><Link to="/" className="rounded hover:text-brand-green-deep hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green">Home</Link></li>
+            <li><Link to="/" className="rounded hover:text-brand-green-deep hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green">{cmsText("nav_home", "Home")}</Link></li>
             <li aria-hidden="true">/</li>
-            <li><Link to="/shop" className="rounded hover:text-brand-green-deep hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green">Shop</Link></li>
+            <li><Link to="/shop" className="rounded hover:text-brand-green-deep hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green">{cmsText("nav_shop", "Shop")}</Link></li>
             {startQuery.data && (
               <>
                 <li aria-hidden="true">/</li>
@@ -219,7 +221,7 @@ export default function ReservationPage() {
                 error={fieldErrors.name}
                 required
                 autoComplete="name"
-                placeholder="Your name"
+                placeholder={cmsText("contact_your_name", "Your name")}
                 maxLength={120}
               />
               <div className="grid gap-5 sm:grid-cols-2">

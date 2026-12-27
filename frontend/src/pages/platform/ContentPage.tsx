@@ -1,4 +1,4 @@
-import { ChangeEvent, FormEvent, useEffect, useState } from "react"
+import { ChangeEvent, FormEvent, useEffect, useMemo, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import api from "@/lib/api"
 import { Button } from "@/components/ui/button"
@@ -12,6 +12,8 @@ type Media = { id: string; name: string; width: number; height: number; preferre
 type Version = { id: string; version: number; title: string; slug: string; is_published: boolean; created_at: string }
 type SiteContentResponse = {
   content: Record<string, string | null>
+  image_defaults?: Record<string, { url: string; alt: string }>
+  image_alt_keys?: Record<string, string>
   version: number
   published_version: number | null
   status: "draft" | "published"
@@ -30,62 +32,52 @@ type SiteImageField = {
 
 type SitePageGroup = { label: string; fields: string[]; images: SiteImageField[] }
 
-const heroSlideParts = ["brake pads", "an air filter", "an oil filter", "spark plugs", "a shock absorber", "an alternator", "a car battery", "a brake disc", "a fuel filter", "a radiator"]
+const siteGroupOrder = [
+  { label: "Global", prefixes: ["brand_", "logo_", "favicon_", "header_", "footer_", "social_", "customer_", "team_"] },
+  { label: "Home", prefixes: ["home_"] },
+  { label: "About", prefixes: ["about_"] },
+  { label: "Services", prefixes: ["services_", "service_"] },
+  { label: "Contact", prefixes: ["contact_"] },
+  { label: "Shop", prefixes: ["shop_", "products_", "products", "nav_"] },
+  { label: "Product and cart", prefixes: ["product_", "cart_", "account_", "login_", "signup_"] },
+  { label: "Insurance", prefixes: ["insurance_"] },
+  { label: "Reservations", prefixes: ["reservation_"] },
+  { label: "Not found and CMS pages", prefixes: ["notfound_", "cms_"] },
+]
 
-const heroSlideImages: SiteImageField[] = heroSlideParts.map((part, index) => {
-  const slide = index + 1
-  return {
-    key: slide === 1 ? "home_hero_media_id" : `home_hero_slide_${slide}_media_id`,
-    label: `Home hero slide ${slide} - ${part}`,
-    altKey: slide === 1 ? "home_hero_image_alt" : `home_hero_slide_${slide}_image_alt`,
-    defaultUrl: `/images/site/hero-slide-${String(slide).padStart(2, "0")}.jpg`,
-    defaultAlt: `Taziva Motor Spares ${part}`,
-    fit: "cover",
+function humanLabel(key: string): string {
+  const custom: Record<string, string> = {
+    social_whatsapp_url: "WhatsApp link or number",
+    social_facebook_url: "Facebook page URL",
+    social_instagram_url: "Instagram profile URL",
   }
-})
+  return custom[key] ?? key.replace(/_/g, " ").replace(/\b\w/g, (character) => character.toUpperCase())
+}
 
-const tileImages: SiteImageField[] = [
-  { key: "home_tile_1_media_id", label: "Home tile 1", altKey: "home_tile_1_alt", defaultUrl: "/images/ai_images/car-care-kit.jpg", defaultAlt: "Taziva Motor Spares tile 1", fit: "cover" },
-  { key: "home_tile_2_media_id", label: "Home tile 2", altKey: "home_tile_2_alt", defaultUrl: "/images/ai_images/ac-compressor.jpg", defaultAlt: "Taziva Motor Spares tile 2", fit: "cover" },
-  { key: "home_tile_3_media_id", label: "Home tile 3", altKey: "home_tile_3_alt", defaultUrl: "/images/ai_images/car-battery.jpg", defaultAlt: "Taziva Motor Spares tile 3", fit: "cover" },
-  { key: "home_tile_4_media_id", label: "Home tile 4", altKey: "home_tile_4_alt", defaultUrl: "/images/ai_images/bonnet.jpg", defaultAlt: "Taziva Motor Spares tile 4", fit: "cover" },
-]
+function buildSiteGroups(
+  content: Record<string, string | null>,
+  imageDefaults: Record<string, { url: string; alt: string }>,
+  imageAltKeys: Record<string, string>,
+): SitePageGroup[] {
+  const altKeySet = new Set(Object.values(imageAltKeys))
+  const mediaKeySet = new Set(Object.keys(imageDefaults))
+  const textKeys = Object.keys(content).filter((key) => !mediaKeySet.has(key) && !altKeySet.has(key))
 
-const sitePageGroups: SitePageGroup[] = [
-  {
-    label: "Global",
-    fields: ["brand_name", "header_note", "header_promo", "customer_login_label", "team_login_label", "footer_about", "footer_copyright", "social_whatsapp_url", "social_facebook_url", "social_instagram_url"],
-    images: [
-      { key: "logo_media_id", label: "Site logo", altKey: "logo_alt", defaultUrl: "/tms_logo_transparent.png", defaultAlt: "Taziva Motor Spares", fit: "contain" },
-      { key: "favicon_media_id", label: "Favicon", altKey: "logo_alt", defaultUrl: "/tms_logo_transparent.png", defaultAlt: "Taziva Motor Spares", fit: "contain" },
-    ],
-  },
-  {
-    label: "Home",
-    fields: ["home_meta_title", "home_meta_description", "home_eyebrow", "home_heading", "home_heading_accent", "home_intro", "home_search_title", "home_search_subtitle", "home_search_placeholder", "home_shop_button", "home_account_button", "home_benefit_one_title", "home_benefit_one_body", "home_benefit_two_title", "home_benefit_two_body", "home_benefit_three_title", "home_benefit_three_body", "home_browse_eyebrow", "home_browse_heading", "home_featured_eyebrow", "home_featured_heading"],
-    images: [...heroSlideImages, ...tileImages],
-  },
-  {
-    label: "About",
-    fields: ["about_meta_title", "about_meta_description", "about_eyebrow", "about_heading", "about_intro", "about_approach_eyebrow", "about_approach_heading", "about_approach_body_one", "about_approach_body_two", "about_next_heading"],
-    images: [{ key: "about_media_id", label: "About image", altKey: "about_image_alt", defaultUrl: "/images/site/about.jpg", defaultAlt: "Taziva Motor Spares team and workshop", fit: "cover" }],
-  },
-  {
-    label: "Services",
-    fields: ["services_meta_title", "services_meta_description", "services_eyebrow", "services_heading", "services_intro", "service_one_title", "service_one_body", "service_two_title", "service_two_body", "service_three_title", "service_three_body", "service_four_title", "service_four_body", "service_five_title", "service_five_body", "service_six_title", "service_six_body", "services_enquiry_eyebrow", "services_enquiry_heading", "services_enquiry_body"],
-    images: [{ key: "services_media_id", label: "Services image", altKey: "services_image_alt", defaultUrl: "/images/site/services.jpg", defaultAlt: "Motor spares and workshop support", fit: "cover" }],
-  },
-  {
-    label: "Contact",
-    fields: ["contact_meta_title", "contact_meta_description", "contact_eyebrow", "contact_heading", "contact_intro", "contact_location_title", "contact_location_body", "contact_hours_title", "contact_hours_body", "contact_phone_title", "contact_phone_body", "contact_email_title", "contact_email_body", "contact_form_heading", "contact_form_intro"],
-    images: [{ key: "contact_media_id", label: "Contact image", altKey: "contact_image_alt", defaultUrl: "/images/site/contact.jpg", defaultAlt: "Contact Taziva Motor Spares", fit: "cover" }],
-  },
-  {
-    label: "Catalogue, cart and account",
-    fields: ["products_meta_title", "products_meta_description", "products_heading", "products_intro", "cart_meta_title", "cart_meta_description", "cart_heading", "account_meta_title", "account_meta_description", "account_heading", "login_meta_title", "login_meta_description", "signup_meta_title", "signup_meta_description"],
-    images: [],
-  },
-]
+  return siteGroupOrder.map((definition) => {
+    const fields = textKeys.filter((key) => definition.prefixes.some((prefix) => key.startsWith(prefix)))
+    const images: SiteImageField[] = Object.entries(imageDefaults)
+      .filter(([key]) => definition.prefixes.some((prefix) => key.startsWith(prefix)))
+      .map(([key, image]) => ({
+        key,
+        label: humanLabel(key.replace(/_media_id$/, "")),
+        altKey: imageAltKeys[key] ?? "logo_alt",
+        defaultUrl: image.url,
+        defaultAlt: image.alt,
+        fit: key === "logo_media_id" || key === "favicon_media_id" ? "contain" : "cover",
+      }))
+    return { label: definition.label, fields, images }
+  }).filter((group) => group.fields.length > 0 || group.images.length > 0)
+}
 
 function messageFrom(error: unknown) {
   if (typeof error === "object" && error && "response" in error) {
@@ -111,7 +103,9 @@ export default function ContentPage() {
   const [view, setView] = useState<"pages" | "site">("pages")
   const [siteContent, setSiteContent] = useState<Record<string, string | null>>({})
   const [siteMeta, setSiteMeta] = useState<SiteContentResponse | null>(null)
-  const [activeSitePage, setActiveSitePage] = useState(sitePageGroups[0].label)
+  const [activeSitePage, setActiveSitePage] = useState("Global")
+  const [imageDefaults, setImageDefaults] = useState<Record<string, { url: string; alt: string }>>({})
+  const [imageAltKeys, setImageAltKeys] = useState<Record<string, string>>({})
 
   async function loadPages() {
     const { data } = await api.get<{ data: Page[] }>("/api/platform/cms/pages")
@@ -127,6 +121,8 @@ export default function ContentPage() {
     const { data } = await api.get<{ data: SiteContentResponse }>("/api/platform/cms/site-content")
     setSiteContent(data.data.content)
     setSiteMeta(data.data)
+    setImageDefaults(data.data.image_defaults ?? {})
+    setImageAltKeys(data.data.image_alt_keys ?? {})
   }
 
   useEffect(() => {
@@ -312,7 +308,11 @@ export default function ContentPage() {
   }
 
   const siteImagePreviewUrl = (field: SiteImageField) => mediaUrl(siteContent[field.key] || undefined) || field.defaultUrl
-  const activeSiteGroup = sitePageGroups.find((group) => group.label === activeSitePage) ?? sitePageGroups[0]
+  const siteGroups = useMemo(
+    () => buildSiteGroups(siteContent, imageDefaults, imageAltKeys),
+    [siteContent, imageDefaults, imageAltKeys],
+  )
+  const activeSiteGroup = siteGroups.find((group) => group.label === activeSitePage) ?? siteGroups[0] ?? { label: "Site", fields: [], images: [] }
 
   return (
     <div className="min-h-screen bg-muted/30 px-3 py-5 md:px-5">
@@ -331,7 +331,7 @@ export default function ContentPage() {
           <Card>
             <CardHeader><CardTitle className="text-base">Site pages</CardTitle><p className="text-sm text-muted-foreground">Choose a page to edit its text and shared images. Save a draft, then publish to update the live website.</p></CardHeader>
             <CardContent className="flex flex-wrap gap-2">
-              {sitePageGroups.map((group) => <Button key={group.label} type="button" variant={activeSitePage === group.label ? "default" : "outline"} onClick={() => setActiveSitePage(group.label)}>{group.label}</Button>)}
+              {siteGroups.map((group) => <Button key={group.label} type="button" variant={activeSitePage === group.label ? "default" : "outline"} onClick={() => setActiveSitePage(group.label)}>{group.label}</Button>)}
             </CardContent>
           </Card>
           <Card>
@@ -368,7 +368,7 @@ export default function ContentPage() {
                 <div><h3 className="text-sm font-semibold">Page text</h3><p className="text-xs text-muted-foreground">Every label on this page can be changed here.</p></div>
                 <div className="grid gap-4 md:grid-cols-2">
                   {activeSiteGroup.fields.map((key) => <div key={key} className="space-y-2">
-                    <Label htmlFor={`site-${key}`}>{({social_whatsapp_url:'WhatsApp link or number', social_facebook_url:'Facebook page URL', social_instagram_url:'Instagram profile URL'} as Record<string,string>)[key] ?? key.replace(/_/g, " ").replace(/\b\w/g, (character) => character.toUpperCase())}</Label>
+                    <Label htmlFor={`site-${key}`}>{humanLabel(key)}</Label>
                     {key.includes("_description") || key.endsWith("_body") || key.endsWith("_about") || key.endsWith("_intro") ? <textarea id={`site-${key}`} value={siteContent[key] || ""} onChange={(event) => setSiteContent((current) => ({ ...current, [key]: event.target.value }))} rows={3} maxLength={5000} className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" /> : <Input id={`site-${key}`} value={siteContent[key] || ""} onChange={(event) => setSiteContent((current) => ({ ...current, [key]: event.target.value }))} maxLength={5000} />}
                   </div>)}
                 </div>

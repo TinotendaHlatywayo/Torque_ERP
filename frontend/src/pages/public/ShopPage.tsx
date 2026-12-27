@@ -1,3 +1,4 @@
+import { cmsText } from '@/lib/cmsText'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
@@ -156,7 +157,7 @@ export default function ShopPage() {
   const lastPage = Math.max(1, meta?.last_page ?? 1)
 
   usePageMeta(
-    activeCategory ? `${activeCategory} | ${text('brand_name', 'Taziva Motor Spares')}` : text('products_meta_title', 'Motor Spares Catalogue | Taziva Motor Spares'),
+    activeCategory ? `${activeCategory} | ${text('brand_name', cmsText("brand_name", "Taziva Motor Spares"))}` : text('products_meta_title', 'Motor Spares Catalogue | Taziva Motor Spares'),
     text('products_meta_description', 'Browse motor spares with photos, descriptions and prices, then order online or reserve stock.'),
   )
 
@@ -165,16 +166,16 @@ export default function ShopPage() {
       <section className="border-b border-brand-line bg-white">
         <div className="mx-auto grid w-full max-w-[110rem] gap-6 px-3 py-6 sm:px-4 lg:grid-cols-[1fr_380px] lg:items-end lg:px-5">
           <div>
-            <p className="editorial-kicker">{activeCategory ? 'Category catalogue' : 'Taziva marketplace'}</p>
+            <p className="editorial-kicker">{activeCategory ? cmsText("shop_category_catalogue", "Category catalogue") : cmsText("shop_taziva_marketplace", "Taziva marketplace")}</p>
             <h1 className="display-title mt-3 text-4xl sm:text-5xl">
-              {activeCategory ?? text('products_heading', 'Motor spares in stock')}
+              {activeCategory ?? text('products_heading', cmsText("products_heading", "Motor spares in stock"))}
             </h1>
             <p className="mt-4 max-w-2xl text-sm leading-relaxed text-brand-muted sm:text-base">
               {text('products_intro', 'Browse genuine parts with clear photos, descriptions and prices. Add what you need to your cart and collect from the branch.')}
             </p>
           </div>
           <form onSubmit={submitSearch} role="search" className="w-full">
-            <label htmlFor="shop-search" className="data-label mb-2 block">Search the catalogue</label>
+            <label htmlFor="shop-search" className="data-label mb-2 block">{cmsText("shop_search_label", "Search the catalogue")}</label>
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-brand-muted" aria-hidden="true" />
               <input
@@ -190,7 +191,7 @@ export default function ShopPage() {
                 type="submit"
                 className="absolute right-1 top-1 inline-flex h-10 items-center rounded-md bg-brand-green px-4 text-xs font-bold text-brand-green-ink transition-colors hover:bg-brand-green-deep hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green focus-visible:ring-offset-2"
               >
-                Find
+                {cmsText("shop_find", "Find")}
               </button>
             </div>
           </form>
@@ -200,9 +201,9 @@ export default function ShopPage() {
       <div className={cn(PAGE_CONTAINER, 'py-4 lg:py-6')}>
         <nav aria-label="Breadcrumb" className="text-xs text-brand-muted">
           <ol className="flex flex-wrap items-center gap-2">
-            <li><Link to="/" className="rounded hover:text-brand-signal-deep hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-signal">Home</Link></li>
+            <li><Link to="/" className="rounded hover:text-brand-signal-deep hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-signal">{cmsText("nav_home", "Home")}</Link></li>
             <li aria-hidden="true">/</li>
-            <li><Link to={hrefWithQuery('/shop')} className="rounded hover:text-brand-signal-deep hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-signal">Shop</Link></li>
+            <li><Link to={hrefWithQuery('/shop')} className="rounded hover:text-brand-signal-deep hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-signal">{cmsText("nav_shop", "Shop")}</Link></li>
             {activeCategory ? (
               <>
                 <li aria-hidden="true">/</li>
@@ -212,31 +213,31 @@ export default function ShopPage() {
           </ol>
         </nav>
 
-        <section aria-label="Find parts for your vehicle" className="mt-4 rounded-2xl border border-brand-line bg-white p-4 shadow-inset">
+        <section aria-label={cmsText("shop_find_parts_heading", "Find parts for your vehicle")} className="mt-4 rounded-2xl border border-brand-line bg-white p-4 shadow-inset">
           <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
             <div className="flex items-center gap-2 text-brand-signal-deep">
               <Car className="h-5 w-5" aria-hidden="true" />
-              <span className="text-xs font-bold uppercase tracking-[0.16em]">Find parts for your vehicle</span>
+              <span className="text-xs font-bold uppercase tracking-[0.16em]">{cmsText("shop_find_parts_heading", "Find parts for your vehicle")}</span>
             </div>
             <div className="grid min-w-[260px] flex-1 gap-2 sm:grid-cols-3">
               <label className="text-xs font-bold text-brand-ink">
                 Make
                 <select className={SELECT_CLASS} value={make} onChange={(event) => setVehicle('make', event.target.value)}>
-                  <option value="">Any make</option>
+                  <option value="">{cmsText("shop_any_make", "Any make")}</option>
                   {makes.map((item) => <option key={item} value={item}>{item}</option>)}
                 </select>
               </label>
               <label className="text-xs font-bold text-brand-ink">
-                Model
+                {cmsText("contact_model", "Model")}
                 <select className={SELECT_CLASS} value={model} onChange={(event) => setVehicle('model', event.target.value)} disabled={models.length === 0}>
-                  <option value="">Any model</option>
+                  <option value="">{cmsText("shop_any_model", "Any model")}</option>
                   {models.map((item) => <option key={item} value={item}>{item}</option>)}
                 </select>
               </label>
               <label className="text-xs font-bold text-brand-ink">
                 Year
                 <select className={SELECT_CLASS} value={year} onChange={(event) => setVehicle('year', event.target.value)} disabled={years.length === 0}>
-                  <option value="">Any year</option>
+                  <option value="">{cmsText("shop_any_year", "Any year")}</option>
                   {years.map((item) => <option key={item} value={item}>{item}</option>)}
                 </select>
               </label>
@@ -247,16 +248,16 @@ export default function ShopPage() {
                 onClick={clearVehicle}
                 className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-brand-line px-3 text-xs font-bold text-brand-ink hover:border-brand-signal hover:text-brand-signal-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-signal"
               >
-                <X className="h-3.5 w-3.5" aria-hidden="true" /> Clear
+                <X className="h-3.5 w-3.5" aria-hidden="true" /> {cmsText("shop_clear", "Clear")}
               </button>
             ) : null}
           </div>
           {vehicleLabel ? (
             <p className="mt-3 text-xs font-semibold text-brand-green-deep" role="status">
-              Showing parts that fit {vehicleLabel}. Change or clear the vehicle at any time.
+              {cmsText('shop_vehicle_note', 'Showing parts that fit {vehicleLabel}. Change or clear the vehicle at any time.').replace('{vehicleLabel}', vehicleLabel)}
             </p>
           ) : (
-            <p className="mt-3 text-xs text-brand-muted">Select make, model and year to narrow the catalogue to parts that fit.</p>
+            <p className="mt-3 text-xs text-brand-muted">{cmsText("shop_select_vehicle_hint", "Select make, model and year to narrow the catalogue to parts that fit.")}</p>
           )}
         </section>
 
@@ -268,7 +269,7 @@ export default function ShopPage() {
               !category ? 'border-brand-ink bg-brand-ink text-white' : 'border-brand-line bg-white text-brand-ink hover:border-brand-signal hover:text-brand-signal-deep',
             )}
           >
-            All products
+            {cmsText("shop_all_products", "All products")}
           </Link>
           {categories.map((item) => (
             <Link
@@ -299,9 +300,9 @@ export default function ShopPage() {
             <>
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-line bg-white px-4 py-2.5">
                 <p className="text-sm font-bold text-brand-ink" role="status">
-                  {meta?.total ?? 0} {meta?.total === 1 ? 'result' : 'results'}
-                  {query ? <> for “{query}”</> : null}
-                  {vehicleLabel ? <> fitting {vehicleLabel}</> : null}
+                  {meta?.total ?? 0} {cmsText(meta?.total === 1 ? 'shop_result' : 'shop_results', meta?.total === 1 ? 'result' : 'results')}
+                  {query ? cmsText("shop_query_note", " for “{query}”").replace("{query}", query) : null}
+                  {vehicleLabel ? cmsText("shop_fitting_vehicle", " fitting {vehicleLabel}").replace("{vehicleLabel}", vehicleLabel) : null}
                 </p>
                 <div className="flex flex-wrap items-center gap-4">
                   <label className="inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-brand-ink">
@@ -311,19 +312,19 @@ export default function ShopPage() {
                       checked={inStock}
                       onChange={(event) => setFilter('in_stock', event.target.checked ? '1' : null)}
                     />
-                    In stock only
+                    {cmsText("shop_in_stock_only", "In stock only")}
                   </label>
                   <label className="inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-brand-ink">
-                    Sort
+                    {cmsText("shop_sort", "Sort")}
                     <select
                       className="h-10 rounded-lg border border-brand-line bg-white px-2 text-sm font-medium text-brand-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-signal"
                       value={sort}
                       onChange={(event) => setFilter('sort', event.target.value === 'name' ? null : event.target.value)}
                     >
-                      <option value="name">Name A-Z</option>
-                      <option value="price_asc">Price low-high</option>
-                      <option value="price_desc">Price high-low</option>
-                      <option value="newest">Newest</option>
+                      <option value="name">{cmsText("shop_sort_name_az", "Name A-Z")}</option>
+                      <option value="price_asc">{cmsText("shop_sort_price_low_high", "Price low-high")}</option>
+                      <option value="price_desc">{cmsText("shop_sort_price_high_low", "Price high-low")}</option>
+                      <option value="newest">{cmsText("shop_sort_newest", "Newest")}</option>
                     </select>
                   </label>
                 </div>
@@ -359,16 +360,16 @@ export default function ShopPage() {
                     onClick={() => goToPage(page - 1)}
                     className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-brand-line px-4 text-sm font-bold text-brand-ink hover:border-brand-signal disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-signal"
                   >
-                    <ChevronLeft className="h-4 w-4" aria-hidden="true" /> Previous
+                    <ChevronLeft className="h-4 w-4" aria-hidden="true" /> {cmsText("shop_previous", "Previous")}
                   </button>
-                  <span className="text-sm font-semibold text-brand-muted">Page {page} of {lastPage}</span>
+                  <span className="text-sm font-semibold text-brand-muted">{cmsText('shop_page_of', 'Page {page} of {lastPage}').replace('{page}', String(page)).replace('{lastPage}', String(lastPage))}</span>
                   <button
                     type="button"
                     disabled={page >= lastPage}
                     onClick={() => goToPage(page + 1)}
                     className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-brand-line px-4 text-sm font-bold text-brand-ink hover:border-brand-signal disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-signal"
                   >
-                    Next <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                    {cmsText("shop_next", "Next")} <ChevronRight className="h-4 w-4" aria-hidden="true" />
                   </button>
                 </nav>
               ) : null}

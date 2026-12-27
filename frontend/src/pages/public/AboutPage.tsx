@@ -1,3 +1,4 @@
+import { cmsText } from '@/lib/cmsText'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { ArrowRight, BadgeCheck, Handshake, PackageCheck, ScanLine } from 'lucide-react'
@@ -9,30 +10,29 @@ import { usePageMeta } from '@/hooks/usePageMeta'
 import { useRotatingCatalogue } from '@/hooks/useRotatingCatalogue'
 import { getPublicSite } from '@/lib/publicApi'
 
-const values = [
-  { icon: BadgeCheck, title: 'Quality-focused sourcing', body: 'Parts selected with reliability and fitment in mind.' },
-  { icon: Handshake, title: 'Local guidance', body: 'A real team to help with vehicle and part details.' },
-  { icon: PackageCheck, title: 'Easy collection', body: 'Order online and collect from the branch counter.' },
-  { icon: ScanLine, title: 'Transparent buying', body: 'Clear names, photos, descriptions and prices.' },
-]
-
 export default function AboutPage() {
   const siteQuery = useQuery({ queryKey: ['public', 'site'], queryFn: getPublicSite, staleTime: 1000 * 60 * 5 })
   const { featured } = useRotatingCatalogue()
   const content = siteQuery.data?.content
   const text = (key: string, fallback: string) => content?.text[key] || fallback
+  const values = [
+    { icon: BadgeCheck, title: cmsText('about_value_1_title', 'Quality-focused sourcing'), body: cmsText('about_value_1_body', 'Parts selected with reliability and fitment in mind.') },
+    { icon: Handshake, title: cmsText('about_value_2_title', 'Local guidance'), body: cmsText('about_value_2_body', 'A real team to help with vehicle and part details.') },
+    { icon: PackageCheck, title: cmsText('about_value_3_title', 'Easy collection'), body: cmsText('about_value_3_body', 'Order online and collect from the branch counter.') },
+    { icon: ScanLine, title: cmsText('about_value_4_title', 'Transparent buying'), body: cmsText('about_value_4_body', 'Clear names, photos, descriptions and prices.') },
+  ]
 
   usePageMeta(
-    text('about_meta_title', 'About Us | Taziva Motor Spares'),
-    text('about_meta_description', 'Learn how Taziva Motor Spares supports drivers and workshops with motor spares and local service in Rusape.'),
+    text('about_meta_title', cmsText("about_meta_title", "About Us | Taziva Motor Spares")),
+    text('about_meta_description', cmsText("about_meta_description", "Learn how Taziva Motor Spares supports drivers and workshops with motor spares and local service in Rusape.")),
   )
 
   return (
     <PublicShell>
       <PublicPageHero
         eyebrow={text('about_eyebrow', 'About TMS')}
-        title={text('about_heading', 'Parts and workshop support you can count on.')}
-        description={text('about_intro', 'Taziva Motor Spares brings parts enquiries, online ordering and workshop support together in one place for drivers and fleets in Rusape and beyond.')}
+        title={text('about_heading', cmsText("about_heading", "Parts and workshop support you can count on."))}
+        description={text('about_intro', cmsText("about_intro", "Taziva Motor Spares brings parts enquiries, online ordering and workshop support together in one place for drivers and fleets in Rusape and beyond."))}
         className="lg:py-10"
         backgroundImage={content?.images.about_media_id?.url || '/images/site/shop-interior.jpg'}
         meta="Rusape branch"
@@ -56,7 +56,7 @@ export default function AboutPage() {
                 <div className="flex flex-col gap-1 px-2.5 py-2">
                   <strong className="truncate font-display text-xs font-bold leading-tight" title={item.name}>{item.name}</strong>
                   <span className="self-start rounded-full bg-brand-pale px-2 py-0.5 text-[10px] font-bold text-brand-green-deep">
-                    from {item.price}
+                    {cmsText('about_from_price', 'from')} {item.price}
                   </span>
                 </div>
               </Link>
@@ -68,13 +68,13 @@ export default function AboutPage() {
           to="/contact"
           className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-brand-mint px-5 text-sm font-bold text-brand-ink transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-mint focus-visible:ring-offset-2 focus-visible:ring-offset-brand-ink"
         >
-          Get in touch <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          {cmsText("about_get_in_touch", "Get in touch")} <ArrowRight className="h-4 w-4" aria-hidden="true" />
         </Link>
         <Link
           to="/shop"
           className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-5 text-sm font-bold text-white backdrop-blur-sm transition-colors hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-mint"
         >
-          Browse products
+          {cmsText("nav_browse_products", "Browse products")}
         </Link>
       </PublicPageHero>
 
@@ -83,17 +83,17 @@ export default function AboutPage() {
           <div className="grid gap-10 lg:grid-cols-[0.9fr_1.1fr] lg:items-start">
             <SectionHeading
               eyebrow={text('about_approach_eyebrow', 'Our approach')}
-              title={text('about_approach_heading', 'Fitment first, price clearly.')}
-              description={text('about_approach_body_one', 'Tell us what vehicle you drive and what it needs. We help confirm the right part, show the current catalogue price, and give you a simple way to order or reserve.')}
+              title={text('about_approach_heading', cmsText("about_approach_heading", "Fitment first, price clearly."))}
+              description={text('about_approach_body_one', cmsText("about_approach_body_one", "Tell us what vehicle you drive and what it needs. We help confirm the right part, show the current catalogue price, and give you a simple way to order or reserve."))}
             />
             <div className="border-l-2 border-brand-signal pl-6">
               <p className="text-base leading-8 text-brand-muted">
-                {text('about_approach_body_two', 'Our online store is connected to the same TMS stock system used by the branch, so customers see live product information instead of a static catalogue.')}
+                {text('about_approach_body_two', cmsText("about_approach_body_two", "Our online store is connected to the same TMS stock system used by the branch, so customers see live product information instead of a static catalogue."))}
               </p>
               <dl className="mt-8 grid gap-px overflow-hidden rounded-xl border border-brand-line bg-brand-line sm:grid-cols-3">
-                <InfoTile label="Catalogue" value="Live" />
-                <InfoTile label="Collection" value="Local" />
-                <InfoTile label="Payments" value="On collection" />
+                <InfoTile label={cmsText('about_info_catalogue', 'Catalogue')} value={cmsText("about_info_live", "Live")} />
+                <InfoTile label={cmsText('about_info_collection', 'Collection')} value={cmsText("about_info_local", "Local")} />
+                <InfoTile label={cmsText('about_info_payments', 'Payments')} value={cmsText("about_info_on_collection", "On collection")} />
               </dl>
             </div>
           </div>
@@ -103,9 +103,9 @@ export default function AboutPage() {
       <section className="border-y border-brand-line bg-white py-14 lg:py-20">
         <div className="public-container">
           <SectionHeading
-            eyebrow="What we stand for"
-            title="Practical help, not sales noise."
-            description="The storefront is built around the details that stop a wrong part being ordered."
+            eyebrow={cmsText('about_standards_eyebrow', 'What we stand for')}
+            title={cmsText("about_standards_heading", "Practical help, not sales noise.")}
+            description={cmsText('about_standards_body', 'The storefront is built around the details that stop a wrong part being ordered.')}
           />
           <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {values.map((value) => (
@@ -123,22 +123,22 @@ export default function AboutPage() {
         <Reveal>
           <div className="flex flex-col gap-6 rounded-2xl border border-brand-line bg-white p-8 shadow-editorial sm:p-10 lg:flex-row lg:items-center lg:justify-between">
             <div>
-              <p className="editorial-kicker">Next step</p>
-              <h2 className="section-title mt-3">{text('about_next_heading', 'Find the part you need.')}</h2>
-              <p className="mt-3 max-w-xl text-sm leading-relaxed text-brand-muted">Search stock, confirm the details, then collect from the branch.</p>
+              <p className="editorial-kicker">{cmsText("about_next_step", "Next step")}</p>
+              <h2 className="section-title mt-3">{text('about_next_heading', cmsText("about_next_heading", "Find the part you need."))}</h2>
+              <p className="mt-3 max-w-xl text-sm leading-relaxed text-brand-muted">{cmsText("about_search_hint", "Search stock, confirm the details, then collect from the branch.")}</p>
             </div>
             <div className="flex flex-wrap gap-3">
               <Link
                 to="/products"
                 className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-brand-ink px-5 text-sm font-bold text-white transition-colors hover:bg-brand-signal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-signal focus-visible:ring-offset-2"
               >
-                Browse products <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                {cmsText("nav_browse_products", "Browse products")} <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
               <Link
                 to="/contact"
                 className="inline-flex min-h-12 items-center rounded-lg border border-brand-line px-5 text-sm font-bold text-brand-ink transition-colors hover:border-brand-signal hover:text-brand-signal-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-signal focus-visible:ring-offset-2"
               >
-                Contact us
+                {cmsText("contact_eyebrow", "Contact us")}
               </Link>
             </div>
           </div>

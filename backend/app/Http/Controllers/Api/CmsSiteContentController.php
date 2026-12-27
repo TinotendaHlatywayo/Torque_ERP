@@ -62,6 +62,11 @@ class CmsSiteContentController extends Controller
             'status' => $site->published_version ? 'published' : 'draft',
             'published_at' => $site->published_at?->toIso8601String(),
             'updated_at' => $site->updated_at?->toIso8601String(),
+            'image_defaults' => CmsSiteContent::imageDefaults(),
+            'image_alt_keys' => array_map(
+                static fn (string $mediaKey): string => CmsSiteContent::imageAltKey($mediaKey),
+                CmsSiteContent::mediaKeys(),
+            ),
         ];
     }
 

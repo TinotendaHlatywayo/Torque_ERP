@@ -1,3 +1,4 @@
+import { cmsText } from '@/lib/cmsText'
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -43,7 +44,7 @@ export default function ProductPage() {
   const data = productQuery.data
   const galleryImages = data?.product.image_url ? [data.product.image_url] : []
   const saved = data ? wishlist.has(data.product.slug) : false
-  const branchName = siteQuery.data?.branch.name ?? 'Taziva Motor Spares'
+  const branchName = siteQuery.data?.branch.name ?? cmsText("brand_name", "Taziva Motor Spares")
   const cartLine = data && data.product.price_value !== null
     ? {
         productSlug: data.product.slug,
@@ -79,9 +80,9 @@ export default function ProductPage() {
       <div className="public-container py-6 lg:py-8">
         <nav aria-label="Breadcrumb" className="text-xs text-brand-muted">
           <ol className="flex flex-wrap items-center gap-2">
-            <li><Link to="/" className="rounded hover:text-brand-signal-deep hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-signal">Home</Link></li>
+            <li><Link to="/" className="rounded hover:text-brand-signal-deep hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-signal">{cmsText("nav_home", "Home")}</Link></li>
             <li aria-hidden="true">/</li>
-            <li><Link to="/shop" className="rounded hover:text-brand-signal-deep hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-signal">Shop</Link></li>
+            <li><Link to="/shop" className="rounded hover:text-brand-signal-deep hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-signal">{cmsText("nav_shop", "Shop")}</Link></li>
             {data?.product.category_slug ? (
               <>
                 <li aria-hidden="true">/</li>
@@ -90,7 +91,7 @@ export default function ProductPage() {
                     to={`/shop/category/${data.product.category_slug}`}
                     className="rounded hover:text-brand-signal-deep hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-signal"
                   >
-                    {data.product.category_name ?? 'Category'}
+                    {data.product.category_name ?? cmsText('product_category', 'Category')}
                   </Link>
                 </li>
               </>
@@ -115,7 +116,7 @@ export default function ProductPage() {
             />
             <div className="mt-4 flex justify-center">
               <Link to="/shop" className="inline-flex min-h-11 items-center rounded-lg bg-brand-ink px-5 text-sm font-bold text-white hover:bg-brand-signal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-signal focus-visible:ring-offset-2">
-                Back to shop
+                {cmsText("product_back_to_shop", "Back to shop")}
               </Link>
             </div>
           </div>
@@ -153,7 +154,7 @@ export default function ProductPage() {
                     alt={data.product.image_alt ?? data.product.name}
                     caption="Product photo"
                     code={data.product.slug.slice(0, 10).toUpperCase()}
-                    badge={data.product.can_reserve ? 'Reserve eligible' : undefined}
+                    badge={data.product.can_reserve ? cmsText("product_reserve_eligible", "Reserve eligible") : undefined}
                     className="aspect-[4/3] w-full"
                     imageClassName="p-10"
                     eager
@@ -174,12 +175,12 @@ export default function ProductPage() {
 
                   <div className="mt-8 grid gap-px overflow-hidden rounded-xl border border-brand-line bg-brand-line sm:grid-cols-3">
                     <SpecTile icon={Store} label="Sold by" value={branchName} />
-                    <SpecTile icon={MapPin} label="Collection" value="Pay on collection" />
+                    <SpecTile icon={MapPin} label="Collection" value={cmsText("header_promo", "Pay on collection")} />
                     <SpecTile icon={ShieldCheck} label="Catalogue" value={data.product.category_name ?? 'Uncategorised'} />
                   </div>
 
                   <div className="mt-8">
-                    <h2 className="data-label">Description</h2>
+                    <h2 className="data-label">{cmsText("product_description", "Description")}</h2>
                     <p className="mt-3 whitespace-pre-line text-sm leading-7 text-brand-muted">
                       {data.product.public_description || data.product.short_description}
                     </p>
@@ -187,7 +188,7 @@ export default function ProductPage() {
 
                   {data.product.fitments && data.product.fitments.length > 0 ? (
                     <div className="mt-8">
-                      <h2 className="data-label">Fits these vehicles</h2>
+                      <h2 className="data-label">{cmsText("product_fits_these_vehicles", "Fits these vehicles")}</h2>
                       <ul className="mt-3 grid gap-2 sm:grid-cols-2">
                         {data.product.fitments.map((fitment) => (
                           <li key={`${fitment.make}-${fitment.model}-${fitment.year_from}-${fitment.engine}`} className="rounded-lg border border-brand-line bg-white px-3 py-2 text-sm">
@@ -204,7 +205,7 @@ export default function ProductPage() {
 
                   {data.product.oem_refs && data.product.oem_refs.length > 0 ? (
                     <div className="mt-6">
-                      <h2 className="data-label">OEM references</h2>
+                      <h2 className="data-label">{cmsText("product_oem_references", "OEM references")}</h2>
                       <div className="mt-2 flex flex-wrap gap-1.5">
                         {data.product.oem_refs.map((ref) => (
                           <span key={`${ref.oem_number}-${ref.brand}`} className="rounded-full border border-brand-line bg-white px-2.5 py-1 text-xs font-semibold text-brand-ink">
@@ -218,13 +219,13 @@ export default function ProductPage() {
               </div>
 
               <aside className="h-fit rounded-2xl border border-brand-line bg-white p-6 shadow-editorial lg:sticky lg:top-36">
-                <p className="data-label">Online price</p>
+                <p className="data-label">{cmsText("product_online_price", "Online price")}</p>
                 <p className="mt-2 font-display text-4xl font-bold leading-none tracking-tight text-brand-ink">
                   {formatStorefrontMoney(data.product.price_value ?? 0, data.product.currency_code)}
                 </p>
                 <div className="mt-3 flex flex-wrap gap-1.5">
-                  <Badge variant="success"><Check className="h-3 w-3" aria-hidden="true" /> Available to order</Badge>
-                  {data.product.can_reserve ? <Badge variant="signal"><Clock3 className="h-3 w-3" aria-hidden="true" /> Reserve eligible</Badge> : null}
+                  <Badge variant="success"><Check className="h-3 w-3" aria-hidden="true" /> {cmsText("product_available_to_order", "Available to order")}</Badge>
+                  {data.product.can_reserve ? <Badge variant="signal"><Clock3 className="h-3 w-3" aria-hidden="true" /> {cmsText("product_reserve_eligible", "Reserve eligible")}</Badge> : null}
                 </div>
 
                 <button
@@ -234,7 +235,7 @@ export default function ProductPage() {
                     if (saved) {
                       toast('Removed from saved list', { description: data.product.name })
                     } else {
-                      toast.success('Saved for later', { description: data.product.name })
+                      toast.success(cmsText("product_saved_for_later", "Saved for later"), { description: data.product.name })
                     }
                   }}
                   aria-pressed={saved}
@@ -242,11 +243,11 @@ export default function ProductPage() {
                   className={`mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-signal ${saved ? 'border-brand-signal/50 bg-brand-signal/10 text-brand-signal-deep' : 'border-brand-line text-brand-ink hover:border-brand-signal hover:text-brand-signal-deep'}`}
                 >
                   <Heart className={saved ? 'h-4 w-4 fill-current' : 'h-4 w-4'} aria-hidden="true" />
-                  {saved ? 'Saved for later' : 'Save for later'}
+                  {saved ? cmsText("product_saved_for_later", "Saved for later") : cmsText("product_save_for_later", "Save for later")}
                 </button>
 
                 <div className="mt-6 border-t border-brand-line pt-5">
-                  <p className="data-label" id="product-quantity-label">Quantity</p>
+                  <p className="data-label" id="product-quantity-label">{cmsText("product_quantity", "Quantity")}</p>
                   <div className="mt-2 inline-flex items-center rounded-lg border border-brand-line">
                     <button
                       type="button"
@@ -269,10 +270,10 @@ export default function ProductPage() {
                 </div>
 
                 <Button type="button" variant="signal" size="lg" className="mt-6 w-full" onClick={addToCart}>
-                  <ShoppingBag className="h-4 w-4" aria-hidden="true" /> Add to cart
+                  <ShoppingBag className="h-4 w-4" aria-hidden="true" /> {cmsText("product_add_to_cart", "Add to cart")}
                 </Button>
                 <Button type="button" variant="outline" size="lg" className="mt-3 w-full" onClick={buyNow}>
-                  Buy now <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  {cmsText("product_buy_now", "Buy now")} <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </Button>
 
                 {data.can_reserve && data.product.can_reserve ? (
@@ -280,14 +281,14 @@ export default function ProductPage() {
                     to={`/reserve/${data.product.slug}`}
                     className="mt-3 inline-flex min-h-11 w-full items-center justify-center rounded-lg text-sm font-bold text-brand-signal-deep underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-signal"
                   >
-                    Reserve this part instead
+                    {cmsText("product_reserve_this_part", "Reserve this part instead")}
                   </Link>
                 ) : null}
 
                 <div className="mt-6 space-y-3 border-t border-brand-line pt-5 text-xs text-brand-muted">
-                  <p className="flex items-start gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-brand-success" aria-hidden="true" /> Checkout with your TMS account</p>
-                  <p className="flex items-start gap-2"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-brand-signal-deep" aria-hidden="true" /> Collect from {branchName}</p>
-                  <p className="flex items-start gap-2"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-brand-signal-deep" aria-hidden="true" /> Pay when you collect your order</p>
+                  <p className="flex items-start gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-brand-success" aria-hidden="true" /> {cmsText("product_checkout_account", "Checkout with your TMS account")}</p>
+                  <p className="flex items-start gap-2"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-brand-signal-deep" aria-hidden="true" /> {cmsText('product_collect_from', 'Collect from {branchName}').replace('{branchName}', branchName)}</p>
+                  <p className="flex items-start gap-2"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-brand-signal-deep" aria-hidden="true" /> {cmsText("product_pay_on_collection", "Pay when you collect your order")}</p>
                 </div>
               </aside>
             </section>
@@ -296,11 +297,11 @@ export default function ProductPage() {
               <section className="mt-14 border-t border-brand-line pt-8" aria-labelledby="related-products-heading">
                 <div className="flex flex-wrap items-end justify-between gap-3">
                   <div>
-                    <p className="editorial-kicker">You may also need</p>
-                    <h2 id="related-products-heading" className="section-title mt-3">Related spares</h2>
+                    <p className="editorial-kicker">{cmsText("product_you_may_also_need", "You may also need")}</p>
+                    <h2 id="related-products-heading" className="section-title mt-3">{cmsText("product_related_spares", "Related spares")}</h2>
                   </div>
                   <Link to="/shop" className="inline-flex min-h-11 items-center gap-2 rounded-md text-sm font-bold text-brand-signal-deep hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-signal">
-                    See all products <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    {cmsText("product_see_all_products", "See all products")} <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </Link>
                 </div>
                 <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

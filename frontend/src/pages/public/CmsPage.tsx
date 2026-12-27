@@ -1,3 +1,4 @@
+import { cmsText, useCmsText } from '@/lib/cmsText'
 import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { Link, useParams } from "react-router-dom"
@@ -33,6 +34,7 @@ function SectionImage({ section }: { section: CmsSection }) {
 }
 
 export default function CmsPage() {
+  useCmsText()
   const { slug = "" } = useParams()
   const pageQuery = useQuery({
     queryKey: ["public", "page", slug],
@@ -43,7 +45,7 @@ export default function CmsPage() {
   const page = pageQuery.data?.page
 
   usePageMeta(
-    page ? `${page.title} | Taziva Motor Spares` : "Taziva Motor Spares",
+    page ? `${page.title} | Taziva Motor Spares` : cmsText("brand_name", "Taziva Motor Spares"),
     "Learn more about Taziva Motor Spares, our catalogue and workshop support in Rusape.",
   )
 
@@ -52,9 +54,9 @@ export default function CmsPage() {
       <div className="mx-auto w-full max-w-5xl px-5 py-10 sm:px-6 lg:px-8 lg:py-14">
         <nav aria-label="Breadcrumb" className="text-sm text-brand-ink/70">
           <ol className="flex flex-wrap items-center gap-2">
-            <li><Link to="/" className="rounded hover:text-brand-green-deep hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green">Home</Link></li>
+            <li><Link to="/" className="rounded hover:text-brand-green-deep hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green">{cmsText("nav_home", "Home")}</Link></li>
             <li aria-hidden="true">/</li>
-            <li className="font-semibold text-brand-ink" aria-current="page">{page?.title ?? "Page"}</li>
+            <li className="font-semibold text-brand-ink" aria-current="page">{page?.title ?? cmsText("cms_page", "Page")}</li>
           </ol>
         </nav>
 

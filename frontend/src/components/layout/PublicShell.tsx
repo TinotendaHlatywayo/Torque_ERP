@@ -349,7 +349,7 @@ export function PublicShell({ children }: { children: ReactNode }) {
           </div>
           <div className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-5 text-xs text-white/55">
             <p>© {new Date().getFullYear()} {text('footer_copyright', 'Taziva Motor Spares')}. All rights reserved.</p>
-            <p>Pay on collection · Live catalogue</p>
+            <p>{text('header_promo', 'Pay on collection · Live catalogue')}</p>
             <SocialBar text={text} />
           </div>
         </div>

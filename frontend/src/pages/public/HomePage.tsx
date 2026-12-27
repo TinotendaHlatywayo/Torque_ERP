@@ -1,3 +1,4 @@
+import { cmsText } from '@/lib/cmsText'
 import axios from "axios"
 import gsap from "gsap"
 import { ScrollTrigger } from "gsap/ScrollTrigger"
@@ -236,10 +237,10 @@ const SYMPTOM_ICONS: Record<string, ReactNode> = {
 }
 
 const TILE_META = [
-  { label: "MOST ASKED FOR", note: "Live price and branch stock" },
-  { label: "QUICK MATCH", note: "Checked against branch stock" },
-  { label: "SERVICE RANGE", note: "Service and workshop parts" },
-  { label: "ALSO STOCKED", note: "Browse the full catalogue" },
+  { labelKey: "home_tile_most_asked_for", noteKey: "home_tile_most_asked_for_note", label: "MOST ASKED FOR", note: "Live price and branch stock" },
+  { labelKey: "home_tile_quick_match", noteKey: "home_tile_quick_match_note", label: "QUICK MATCH", note: "Checked against branch stock" },
+  { labelKey: "home_tile_service_range", noteKey: "home_tile_service_range_note", label: "SERVICE RANGE", note: "Service and workshop parts" },
+  { labelKey: "home_tile_also_stocked", noteKey: "home_tile_also_stocked_note", label: "ALSO STOCKED", note: "Browse the full catalogue" },
 ]
 
 type ToastState = {
@@ -400,6 +401,22 @@ export default function HomePage() {
   const site = siteQuery.data
   const products = useMemo(() => productsQuery.data?.data.flatMap((family) => family.variants) ?? [], [productsQuery.data])
   const images = useMemo(() => site?.content.images ?? {}, [site?.content.images])
+  const partPhotoUrls = useMemo(
+    () => Object.fromEntries(
+      Object.entries(images)
+        .filter(([key]) => key.startsWith("home_part_photo_") && key.endsWith("_media_id"))
+        .map(([key, value]) => [key.slice("home_part_photo_".length, -"_media_id".length), value?.url]),
+    ),
+    [images],
+  )
+  const fallbackShowcaseUrls = useMemo(
+    () => Array.from({ length: 11 }, (_, index) => {
+      const slide = index + 1
+      const key = slide <= 6 ? `home_hero_slide_${slide}_media_id` : `home_fallback_showcase_${slide}_media_id`
+      return images[key]?.url ?? FALLBACK_SHOWCASE[index]
+    }),
+    [images],
+  )
   const tilePhotos = [images.home_tile_1_media_id?.url, images.home_tile_2_media_id?.url, images.home_tile_3_media_id?.url, images.home_tile_4_media_id?.url].filter((url): url is string => Boolean(url))
   const partFallback = images.home_part_fallback_media_id?.url ?? DEFAULT_PART_FALLBACK
   const imageFallback = images.home_image_fallback_media_id?.url ?? DEFAULT_IMAGE_FALLBACK
@@ -450,6 +467,7 @@ export default function HomePage() {
 
   const photoFor = (family: { family_name: string; image_url: string | null }, index = 0): string =>
     normalisePublicImageUrl(family.image_url) ||
+    partPhotoUrls[family.family_name.toLowerCase().trim()] ||
     PART_PHOTOS[family.family_name.toLowerCase().trim()] ||
     catalogueSlides[index % Math.max(catalogueSlides.length, 1)]?.image ||
     partFallback
@@ -500,13 +518,13 @@ export default function HomePage() {
       }
     }
     if (images.length < 4) {
-      for (const fallback of FALLBACK_SHOWCASE) {
+      for (const fallback of fallbackShowcaseUrls) {
         if (images.length >= 8) break
         push(fallback)
       }
     }
     return images
-  }, [families])
+  }, [families, fallbackShowcaseUrls])
 
   const tileSource = (name: string, index: number): string => {
     const product = products.find((item) => item.category_name === name && item.image_url)
@@ -893,12 +911,12 @@ export default function HomePage() {
           <div className="wrap hero">
             <div>
               <h1 id="home-title" className="rvl hero-up">
-                <SplitWords text="The right part." />
+                <SplitWords text={cmsText("home_heading", "The right part.")} />
                 <br />
-                <span><SplitWords text="The right price." /></span>
+                <span><SplitWords text={cmsText("home_heading_accent", "The right price.")} /></span>
               </h1>
               <p className="lede hero-up">
-                Search motor spares, check fitment and reserve stock for collection at your branch in minutes.
+                {cmsText("home_intro", "Search motor spares, check fitment and reserve stock for collection at your branch in minutes.")}
               </p>
 
               <div className="finder hero-up" role="search">
@@ -940,7 +958,7 @@ export default function HomePage() {
                     }}
                   />
                   <button id="go" type="button" className="btn cta" onClick={goToShop}>
-                    <span className="tx">FIND PART</span>
+                    <span className="tx">{cmsText("home_find_part", "FIND PART")}</span>
                   </button>
                 </div>
                 {suggestionsOpen && suggestions.length > 0 && (
@@ -962,13 +980,13 @@ export default function HomePage() {
               </div>
 
               <div className="hero-cta hero-up">
-                <Link className="btn cta" to="/products">SHOP NOW</Link>
-                <Link className="btn ol hero-secondary" to="/insurance">EXPLORE INSURANCE</Link>
-                <Link className="btn ol hero-secondary" to="/login?redirect=/account">LOG IN</Link>
+                <Link className="btn cta" to="/products">{cmsText("home_shop_now", "SHOP NOW")}</Link>
+                <Link className="btn ol hero-secondary" to="/insurance">{cmsText("home_explore_insurance", "EXPLORE INSURANCE")}</Link>
+                <Link className="btn ol hero-secondary" to="/login?redirect=/account">{cmsText("home_log_in", "LOG IN")}</Link>
               </div>
               <div className="hstats hero-up">
-                <div><b>500+</b> car parts &amp; accessories</div>
-                <div><b>10+</b> insurance lines</div>
+                <div><b>500+</b> {cmsText('home_stats_car_parts', 'car parts & accessories')}</div>
+                <div><b>10+</b> {cmsText('home_stats_insurance_lines', 'insurance lines')}</div>
                 <div><b>CredSure</b> insurance agent</div>
               </div>
             </div>
@@ -1016,8 +1034,8 @@ export default function HomePage() {
 
         <section className="s wrap rvl" id="categories" aria-labelledby="categories-title">
           <div className="sh">
-            <h2 id="categories-title"><SplitWords text="Start with what you drive." /></h2>
-            <p>Shops, fleets and drivers rely on a quick match and a part they can trust. Pick a category and narrow it down.</p>
+            <h2 id="categories-title"><SplitWords text={cmsText("home_categories_heading", "Start with what you drive.")} /></h2>
+            <p>{cmsText("home_categories_intro", "Shops, fleets and drivers rely on a quick match and a part they can trust. Pick a category and narrow it down.")}</p>
           </div>
           <div className="bento" id="bento">
             {tileNames.map((name, index) => {
@@ -1034,13 +1052,13 @@ export default function HomePage() {
                   }}
                   style={{ backgroundImage: `linear-gradient(0deg, rgba(7,31,32,.78), rgba(7,31,32,.08) 62%), url("${tileSource(name, index)}")`, backgroundSize: "cover", backgroundPosition: "center" }}
                 >
-                  <span className="ct">{meta.label}</span>
+                  <span className="ct">{cmsText(meta.labelKey, meta.label)}</span>
                   <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
                     <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.7" />
                     <path d={index % 2 === 0 ? "m8 12 3 3 5-6" : "M12 7v10M7 12h10"} stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
                   </svg>
                   <h3>{name}</h3>
-                  <small>{meta.note}</small>
+                  <small>{cmsText(meta.noteKey, meta.note)}</small>
                 </button>
               )
             })}
@@ -1050,10 +1068,10 @@ export default function HomePage() {
         <section className="s wrap rvl doc" id="symptoms" aria-labelledby="symptoms-title">
           <div className="sh" style={{ display: 'block' }}>
             <div>
-              <span className="kicker">DIAGNOSE</span>
-              <h2 id="symptoms-title"><SplitWords text="What's your car doing?" /></h2>
+              <span className="kicker">{cmsText("home_diagnose", "DIAGNOSE")}</span>
+              <h2 id="symptoms-title"><SplitWords text={cmsText("home_symptom_heading", "What's your car doing?")} /></h2>
             </div>
-            <p className="mt-3">Pick the symptom to see parts worth checking. A mechanic should confirm the fault before you buy.</p>
+            <p className="mt-3">{cmsText("home_symptom_intro", "Pick the symptom to see parts worth checking. A mechanic should confirm the fault before you buy.")}</p>
           </div>
           <div className="console">
             <div className="sym" role="group" aria-label="Symptoms">
@@ -1073,7 +1091,7 @@ export default function HomePage() {
             </div>
             <div className="out" aria-live="polite">
               <h3>{SYMPTOMS[symptom]?.label}</h3>
-              <p className="tip">Parts worth checking, in order. Ask a mechanic to confirm the fault before you buy.</p>
+              <p className="tip">{cmsText("home_symptom_order_note", "Parts worth checking, in order. Ask a mechanic to confirm the fault before you buy.")}</p>
               <ol className="fix">
                 {symptomMatches.map((check, index) => (
                   <li key={check.part}>
@@ -1093,19 +1111,19 @@ export default function HomePage() {
                       </span>
                       <span className="pr">
                         {check.pending || !check.family ? (
-                          <small>Loading...</small>
+                          <small>{cmsText("home_loading", "Loading...")}</small>
                         ) : (
-                          <><small>from</small> {formatStorefrontMoney(check.family.from_price_value ?? 0, check.family.currency_code)}</>
+                          <><small>{cmsText("home_from", "from")}</small> {formatStorefrontMoney(check.family.from_price_value ?? 0, check.family.currency_code)}</>
                         )}
                       </span>
-                      <span className="act">View part</span>
+                      <span className="act">{cmsText("home_view_part", "View part")}</span>
                     </Link>
                   </li>
                 ))}
               </ol>
               <div className="help">
-                <span>Not sure which part fits your car?</span>
-                <Link to="/contact">Ask our team →</Link>
+                <span>{cmsText("home_symptom_help", "Not sure which part fits your car?")}</span>
+                <Link to="/contact">{cmsText("home_ask_team", "Ask our team →")}</Link>
               </div>
             </div>
           </div>
@@ -1115,10 +1133,10 @@ export default function HomePage() {
         <section className="s wrap rvl xray" id="problem" aria-labelledby="problem-title">
           <div className="sh">
             <div>
-              <span className="kicker">FIND BY AREA</span>
-              <h2 id="problem-title"><SplitWords text="Where is the problem?" /></h2>
+              <span className="kicker">{cmsText("home_find_by_area", "FIND BY AREA")}</span>
+              <h2 id="problem-title"><SplitWords text={cmsText("home_problem_heading", "Where is the problem?")} /></h2>
             </div>
-            <p>Tap a spot on the car to see the parts we list for it.</p>
+            <p>{cmsText("home_problem_intro", "Tap a spot on the car to see the parts we list for it.")}</p>
           </div>
           <div className="xray-stage">
             <div className="rig">
@@ -1145,8 +1163,8 @@ export default function HomePage() {
               ))}
             </div>
             <div className="panel" aria-live="polite">
-              <h3>{activeSpot || "Pick a spot"}</h3>
-              {spotQuery.isPending && spotSlugs.length > 0 ? <p className="text-sm text-brand-muted">Loading parts...</p> : null}
+              <h3>{activeSpot || cmsText("home_pick_a_spot", "Pick a spot")}</h3>
+              {spotQuery.isPending && spotSlugs.length > 0 ? <p className="text-sm text-brand-muted">{cmsText("home_loading_parts", "Loading parts...")}</p> : null}
               <ul>
                 {(spotQuery.data?.data ?? []).slice(0, 5).map((family) => (
                   <li key={family.family_key}>
@@ -1154,14 +1172,14 @@ export default function HomePage() {
                     <strong>
                       {family.from_price_value !== null
                         ? `from ${formatStorefrontMoney(family.from_price_value, family.currency_code)}`
-                        : "Quote"}
+                        : cmsText("home_quote", "Quote")}
                     </strong>
                   </li>
                 ))}
               </ul>
               {spotSlugs.length > 0 ? (
                 <Link className="btn cta" to={`/shop?categories=${spotSlugs.join(",")}`}>
-                  See all {spotQuery.data?.meta.total ?? 0} {activeSpot.toLowerCase()} parts
+                  {cmsText('home_see_all_parts', 'See all {n} parts').replace('{n}', String(spotQuery.data?.meta.total ?? 0))} {activeSpot.toLowerCase()} parts
                 </Link>
               ) : null}
             </div>
@@ -1172,10 +1190,10 @@ export default function HomePage() {
           <section className="s wrap rvl" id="shelf" aria-labelledby="shelf-title">
             <div className="sh">
               <div>
-                <h2 id="shelf-title"><SplitWords text="A look at what we stock." /></h2>
+                <h2 id="shelf-title"><SplitWords text={cmsText("home_shelf_heading", "A look at what we stock.")} /></h2>
               </div>
               <div className="shelf-controls">
-                <Link className="btn cta shop-now" to="/shop">SHOP NOW</Link>
+                <Link className="btn cta shop-now" to="/shop">{cmsText("home_shop_now", "SHOP NOW")}</Link>
               </div>
             </div>
             <div className="shelf-grainy overflow-hidden rounded-[22px] bg-brand-ink">
@@ -1198,22 +1216,22 @@ export default function HomePage() {
         <section className="wrap rvl" id="shop" aria-labelledby="shop-title">
           <div className="shoptease">
             <div className="shoptease-copy">
-              <span className="kicker">THE FULL CATALOGUE</span>
-              <h2 id="shop-title"><SplitWords text="Browse the whole shop." /></h2>
-              <p>Every part we list, in one place. Narrow it down by category, check fitment, choose collection or delivery, and keep your cart as you move around the site.</p>
+              <span className="kicker">{cmsText("home_full_catalogue", "THE FULL CATALOGUE")}</span>
+              <h2 id="shop-title"><SplitWords text={cmsText("home_shop_heading", "Browse the whole shop.")} /></h2>
+              <p>{cmsText("home_shop_intro", "Every part we list, in one place. Narrow it down by category, check fitment, choose collection or delivery, and keep your cart as you move around the site.")}</p>
               <div className="tease-actions">
-                <Link className="btn cta" to="/shop">OPEN THE SHOP →</Link>
-                <Link className="btn ol" to="/shop?in_stock=1">IN-STOCK ONLY</Link>
+                <Link className="btn cta" to="/shop">{cmsText("home_open_the_shop", "OPEN THE SHOP →")}</Link>
+                <Link className="btn ol" to="/shop?in_stock=1">{cmsText("home_in_stock_only", "IN-STOCK ONLY")}</Link>
               </div>
               <ul className="shoptease-points">
-                <li>Search by part name, reference or vehicle</li>
-                <li>Reserve stock before you travel</li>
-                <li>Ask the branch for a quote</li>
+                <li>{cmsText("home_shop_search", "Search by part name, reference or vehicle")}</li>
+                <li>{cmsText("home_shop_reserve", "Reserve stock before you travel")}</li>
+                <li>{cmsText("home_shop_quote", "Ask the branch for a quote")}</li>
               </ul>
             </div>
             {site?.categories && site.categories.length > 0 && (
               <div className="shoptease-cats">
-                <p className="shoptease-cats-label">Shop by category</p>
+                <p className="shoptease-cats-label">{cmsText("home_browse_heading", "Shop by category")}</p>
                 <ul className="tease-list" aria-label="Shop categories">
                   {site.categories.slice(0, 8).map((item) => (
                     <li key={item.slug}>
@@ -1224,7 +1242,7 @@ export default function HomePage() {
                     </li>
                   ))}
                 </ul>
-                <Link className="shoptease-all" to="/shop">See all categories →</Link>
+                <Link className="shoptease-all" to="/shop">{cmsText("home_shop_see_all_categories", "See all categories →")}</Link>
               </div>
             )}
           </div>
@@ -1233,11 +1251,11 @@ export default function HomePage() {
         <section className="wrap rvl" id="insurance" aria-labelledby="insurance-title">
           <div className="insure">
             <div>
-              <h2 id="insurance-title"><SplitWords text="Cover for your vehicle and business." /></h2>
-              <p>Taziva Motor Spares is an insurance agent for CredSure. Ask the branch about cover for your vehicle, home, business, farm, cargo or health.</p>
+              <h2 id="insurance-title"><SplitWords text={cmsText("home_insurance_heading", "Cover for your vehicle and business.")} /></h2>
+              <p>{cmsText("home_insurance_intro", "Taziva Motor Spares is an insurance agent for CredSure. Ask the branch about cover for your vehicle, home, business, farm, cargo or health.")}</p>
               <div className="tease-actions">
-                <Link className="btn cta" to="/insurance">EXPLORE INSURANCE</Link>
-                <Link className="btn ol" to="/contact">TALK TO THE BRANCH</Link>
+                <Link className="btn cta" to="/insurance">{cmsText("home_explore_insurance", "EXPLORE INSURANCE")}</Link>
+                <Link className="btn ol" to="/contact">{cmsText("home_insurance_talk_to_branch", "TALK TO THE BRANCH")}</Link>
               </div>
             </div>
             <div className="insure-cards" aria-label="Insurance lines">
@@ -1248,7 +1266,7 @@ export default function HomePage() {
                     <Icon aria-hidden="true" />
                     <h3>{item.name}</h3>
                     <p>{item.tagline}</p>
-                    <span>Ask about this cover →</span>
+                    <span>{cmsText("home_insurance_ask_about", "Ask about this cover →")}</span>
                   </Link>
                 )
               })}
@@ -1258,24 +1276,24 @@ export default function HomePage() {
 
         <section className="proc" id="steps" aria-labelledby="steps-title">
           <div className="wrap">
-            <h2 id="steps-title" className="rvl"><SplitWords text="From search to collection." /></h2>
+            <h2 id="steps-title" className="rvl"><SplitWords text={cmsText("home_steps_heading", "From search to collection.")} /></h2>
             <div className="steps" ref={stepsRef}>
               <div className="rail" aria-hidden="true"><div className="fill" ref={fillRef} /></div>
               <article className="step rvl">
-                <h3>01 / Search</h3>
-                <p>Type a part name, reference or the symptoms you are chasing. We match against real catalogue entries.</p>
+                <h3>{cmsText("home_step_search", "01 / Search")}</h3>
+                <p>{cmsText("home_step_search_note", "Type a part name, reference or the symptoms you are chasing. We match against real catalogue entries.")}</p>
               </article>
               <article className="step rvl">
-                <h3>02 / Check the fit</h3>
-                <p>Open a part to see specifications, references and the vehicles it is commonly fitted to.</p>
+                <h3>{cmsText("home_step_check_fit", "02 / Check the fit")}</h3>
+                <p>{cmsText("home_step_check_fit_note", "Open a part to see specifications, references and the vehicles it is commonly fitted to.")}</p>
               </article>
               <article className="step rvl">
-                <h3>03 / Add to cart</h3>
-                <p>Build your list with live prices. Low-stock items are flagged before you commit.</p>
+                <h3>{cmsText("home_step_add_to_cart", "03 / Add to cart")}</h3>
+                <p>{cmsText("home_step_add_to_cart_note", "Build your list with live prices. Low-stock items are flagged before you commit.")}</p>
               </article>
               <article className="step rvl">
-                <h3>04 / Collect at your branch</h3>
-                <p>Reserve your list and receive a real order reference. Your branch confirms the stock and holds it for you.</p>
+                <h3>{cmsText("home_step_collect_at_branch", "04 / Collect at your branch")}</h3>
+                <p>{cmsText("home_step_collect_at_branch_note", "Reserve your list and receive a real order reference. Your branch confirms the stock and holds it for you.")}</p>
               </article>
             </div>
           </div>
@@ -1289,8 +1307,8 @@ export default function HomePage() {
           <div className="band">
             <BrandBackdrop />
             <div>
-              <h2 id="contact-title"><SplitWords text="Need a hand finding the right part?" /></h2>
-              <p>Search by name, or browse the full catalogue.</p>
+              <h2 id="contact-title"><SplitWords text={cmsText("home_contact_heading", "Need a hand finding the right part?")} /></h2>
+              <p>{cmsText("home_contact_intro", "Search by name, or browse the full catalogue.")}</p>
             </div>
             <div className="band-actions">
               <button
@@ -1301,9 +1319,9 @@ export default function HomePage() {
                   window.setTimeout(() => searchRef.current?.focus(), 320)
                 }}
               >
-                SEARCH PARTS
+                {cmsText("home_contact_search", "SEARCH PARTS")}
               </button>
-              <Link className="btn ol" to="/shop">BROWSE ALL PARTS</Link>
+              <Link className="btn ol" to="/shop">{cmsText("home_browse_all_parts", "BROWSE ALL PARTS")}</Link>
             </div>
           </div>
         </section>
@@ -1336,7 +1354,7 @@ export default function HomePage() {
                   onError={onImageError}
                 />
                 {dialogProduct.low_stock && dialogProduct.low_stock_quantity !== null && (
-                  <span className="st low">Only {dialogProduct.low_stock_quantity} left</span>
+                  <span className="st low">{cmsText("home_low_stock_left", "Only {n} left").replace("{n}", String(dialogProduct.low_stock_quantity))}</span>
                 )}
               </div>
               <div className="dtxt">
@@ -1347,11 +1365,11 @@ export default function HomePage() {
                   {dialogProduct.specs.map((spec) => <span className="chip" key={spec}>{spec}</span>)}
                 </div>
                 <div className="fits">
-                  <h4>Often fitted to</h4>
+                  <h4>{cmsText("home_fits_heading", "Often fitted to")}</h4>
                   <div>
                     {FITS.map((fit) => <BrandMark fit={fit} key={`fit-${fit.slug}`} />)}
                   </div>
-                  <small>Always confirm fitment with the branch before fitting.</small>
+                  <small>{cmsText("home_fits_note", "Always confirm fitment with the branch before fitting.")}</small>
                 </div>
                 <div className="buy">
                   <span className="price">{priceLabel(dialogProduct)}</span>
@@ -1361,21 +1379,21 @@ export default function HomePage() {
                       className="btn cta"
                       onClick={(event) => addToCart(dialogProduct, event.currentTarget)}
                     >
-                      <CartGlyph /> ADD TO CART
+                      <CartGlyph /> {cmsText("home_add_to_cart", "ADD TO CART")}
                     </button>
                   ) : (
-                    <Link className="btn ol" to="/contact">ASK YOUR BRANCH</Link>
+                    <Link className="btn ol" to="/contact">{cmsText("home_ask_your_branch", "ASK YOUR BRANCH")}</Link>
                   )}
                   {dialogProduct.can_reserve && (
                     <a className="btn ol" href={`/shop/${encodeURIComponent(dialogProduct.slug)}/reserve`}>
-                      HOLD ONE PART
+                      {cmsText("home_hold_one_part", "HOLD ONE PART")}
                     </a>
                   )}
                 </div>
-                <p className="note">Reserve your list and collect at your branch. Stock is confirmed before collection.</p>
+                <p className="note">{cmsText("home_reserve_collect_note", "Reserve your list and collect at your branch. Stock is confirmed before collection.")}</p>
                 {related.length > 0 && (
                   <>
-                    <h4>Often fitted together</h4>
+                    <h4>{cmsText("home_related_heading", "Often fitted together")}</h4>
                     <div className="pairs">
                       {related.map((pair) => (
                         <div className="pair" key={pair.slug}>
@@ -1399,7 +1417,7 @@ export default function HomePage() {
       <dialog
         id="cartDlg"
         className="drawer"
-        aria-label="Your cart"
+        aria-label={cmsText("cart_heading", "Your cart")}
         ref={cartDialogRef}
         onClose={() => setCartOpen(false)}
         onClick={(event) => {
@@ -1410,23 +1428,23 @@ export default function HomePage() {
       >
         <div id="cartBody">
           <div className="dh">
-            <h3>Your cart</h3>
+            <h3>{cmsText("cart_heading", "Your cart")}</h3>
             <button type="button" className="x2" aria-label="Close cart" onClick={() => setCartOpen(false)}>×</button>
           </div>
 
           {saleNumber ? (
             <div className="empty">
               <span className="tick">✓</span>
-              <h3>Order placed</h3>
-              <p>Your order reference is <strong>{saleNumber}</strong>. Your branch will confirm collection details.</p>
-              <button type="button" className="btn dk" onClick={() => setCartOpen(false)}>CONTINUE BROWSING</button>
+              <h3>{cmsText("home_order_placed", "Order placed")}</h3>
+              <p>{cmsText('home_order_reference', 'Your order reference is {n}. Your branch will confirm collection details.').replace('{n}', saleNumber)}</p>
+              <button type="button" className="btn dk" onClick={() => setCartOpen(false)}>{cmsText("home_continue_browsing", "CONTINUE BROWSING")}</button>
             </div>
           ) : cart.lines.length === 0 ? (
             <div className="empty">
               <CartGlyph />
-              <h3>Your cart is empty</h3>
-              <p>Add a genuine part from the catalogue and reserve it for collection at your branch.</p>
-              <button type="button" className="btn cta" onClick={() => { setCartOpen(false); goToShop() }}>FIND A PART</button>
+              <h3>{cmsText("home_cart_empty", "Your cart is empty")}</h3>
+              <p>{cmsText("home_cart_empty_note", "Add a genuine part from the catalogue and reserve it for collection at your branch.")}</p>
+              <button type="button" className="btn cta" onClick={() => { setCartOpen(false); goToShop() }}>{cmsText("home_find_a_part", "FIND A PART")}</button>
             </div>
           ) : (
             <>
@@ -1454,7 +1472,7 @@ export default function HomePage() {
 
               {cartSuggestions.length > 0 && (
                 <div className="sug">
-                  <h4>Often fitted together</h4>
+                  <h4>{cmsText("home_related_heading", "Often fitted together")}</h4>
                   <div className="pairs">
                     {cartSuggestions.map((product) => (
                       <div className="pair" key={product.slug}>
@@ -1469,11 +1487,11 @@ export default function HomePage() {
               )}
 
               <div className="df">
-                <div className="sub"><span>Subtotal</span><b>{formatStorefrontMoney(cart.totalValue, currency)}</b></div>
-                <p className="note">Your branch confirms stock and collection details. Holds last {reservationMinutes} minutes.</p>
+                <div className="sub"><span>{cmsText("home_subtotal", "Subtotal")}</span><b>{formatStorefrontMoney(cart.totalValue, currency)}</b></div>
+                <p className="note">{cmsText('home_hold_minutes', 'Your branch confirms stock and collection details. Holds last {minutes} minutes.').replace('{minutes}', String(reservationMinutes))}</p>
                 {checkoutError && <p className="cart-error" role="alert">{checkoutError}</p>}
                 <button type="button" className="btn cta" disabled={checkoutPending} onClick={reserveCart}>
-                  {checkoutPending ? <><i className="sp" /> PLACING ORDER</> : <>RESERVE FOR COLLECTION <span className="ti">→</span></>}
+                  {checkoutPending ? <><i className="sp" /> {cmsText("home_placing_order", "PLACING ORDER")}</> : <>{cmsText("home_reserve_for_collection", "RESERVE FOR COLLECTION")} <span className="ti">→</span></>}
                 </button>
               </div>
             </>
@@ -1485,7 +1503,7 @@ export default function HomePage() {
 
       <div className="toast" id="toast" role="status" hidden={!toast.message}>
         <span>{toast.message}</span>
-        {toast.action && <button type="button" onClick={openCart}>VIEW CART</button>}
+        {toast.action && <button type="button" onClick={openCart}>{cmsText("home_view_cart", "VIEW CART")}</button>}
       </div>
       </div>
     </PublicShell>

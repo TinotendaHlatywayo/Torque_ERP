@@ -1,3 +1,4 @@
+import { setCmsText } from './cmsText'
 import axios from "axios"
 import api from "@/lib/api"
 
@@ -291,6 +292,7 @@ export type StorefrontCheckoutResponse = {
 
 export async function getPublicSite(): Promise<PublicSiteResponse> {
   const { data } = await api.get<PublicSiteResponse>("/api/public/site")
+  setCmsText(data.content.text)
   return data
 }
 

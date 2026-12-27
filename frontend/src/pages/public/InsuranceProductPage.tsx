@@ -1,3 +1,4 @@
+import { cmsText, useCmsText } from '@/lib/cmsText'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, CheckCircle2, ShieldCheck } from 'lucide-react'
 import { PublicShell } from '@/components/layout/PublicShell'
@@ -6,11 +7,12 @@ import { usePageMeta } from '@/hooks/usePageMeta'
 import { CREDSURE_URL, findInsuranceProduct, insuranceProducts } from '@/lib/insurance'
 
 export default function InsuranceProductPage() {
+  useCmsText()
   const { slug } = useParams()
   const product = findInsuranceProduct(slug)
 
   usePageMeta(
-    product ? `${product.name} | Insurance | Taziva Motor Spares` : 'Insurance | Taziva Motor Spares',
+    product ? `${product.name} | Insurance | Taziva Motor Spares` : cmsText("insurance_meta_title", "Insurance | Taziva Motor Spares"),
     product?.summary ?? '',
   )
 
@@ -26,7 +28,7 @@ export default function InsuranceProductPage() {
         <div className="public-container py-10 lg:py-14">
           <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-xs font-semibold text-brand-muted">
             <Link to="/insurance" className="inline-flex min-h-8 items-center gap-1 hover:text-brand-signal-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-signal">
-              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" /> Insurance
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" /> {cmsText("contact_insurance", "Insurance")}
             </Link>
             <span aria-hidden="true">/</span>
             <span className="text-brand-ink">{product.name}</span>
