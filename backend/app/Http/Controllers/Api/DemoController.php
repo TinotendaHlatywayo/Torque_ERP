@@ -25,6 +25,7 @@ use App\Models\PayrollPayment;
 use App\Models\PayrollPeriod;
 use App\Models\PayrollRun;
 use App\Models\PayrollStatutoryRule;
+use App\Models\Platform;
 use App\Models\Product;
 use App\Models\ProductFitment;
 use App\Models\ProductOemRef;
@@ -79,12 +80,66 @@ class DemoController extends Controller
 
     public function seed(): JsonResponse
     {
-        $branch = $this->resolveBranch();
+        $platform = Platform::first();
+        if (! $platform) {
+            $platform = Platform::create([
+                'slug' => 'taziva-platform',
+                'name' => 'Taziva Motor Spares Platform',
+                'currency_code' => 'USD',
+            ]);
+        }
 
-        DB::transaction(function () use ($branch): void {
-            $actor = $this->resolveActor($branch, true);
-            $this->seedBranch($branch, $actor);
-            $branch->forceFill(['demo_seeded_at' => now()])->save();
+        $branchDefinitions = config('seeding.branches', [
+            ['code' => 'TMS-01', 'name' => 'TMS Rusape Main Branch', 'slug' => 'tms-rusape-main'],
+            ['code' => 'TMS-02', 'name' => 'TMS Mutare Main Branch', 'slug' => 'tms-mutare-main'],
+        ]);
+
+        $actor = $this->resolveActor(Branch::first() ?? Branch::create([
+            'platform_id' => $platform->id,
+            'name' => 'TMS Rusape Main Branch',
+            'code' => 'TMS-01',
+            'slug' => 'tms-rusape-main',
+            'status' => Branch::STATUS_ACTIVE,
+            'approved_at' => now(),
+        ]), false);
+
+        DB::transaction(function () use ($platform, $branchDefinitions, $actor): void {
+            foreach ($branchDefinitions as $definition) {
+                $branch = Branch::firstOrCreate(
+                    ['code' => $definition['code']],
+                    [
+                        'platform_id' => $platform->id,
+                        'name' => $definition['name'],
+                        'slug' => $definition['slug'],
+                        'timezone' => 'Africa/Harare',
+                        'currency_code' => 'USD',
+                        'status' => Branch::STATUS_ACTIVE,
+                        'approved_at' => now(),
+                    ]
+                );
+
+                $this->seedBranch($branch, $actor);
+
+                $credentials = config('seeding.branch_admins.'.$branch->slug);
+                if (is_array($credentials)) {
+                    $target = User::firstOrCreate(
+                        ['email' => $credentials['email']],
+                        [
+                            'name' => 'Branch Administrator - '.$branch->name,
+                            'password' => Hash::make($credentials['password']),
+                            'is_active' => true,
+                            'is_platform_admin' => false,
+                        ]
+                    );
+                    $target->forceFill([
+                        'password' => Hash::make($credentials['password']),
+                        'is_active' => true,
+                    ])->save();
+                    $this->ensureMembership($branch, $target, Roles::ADMIN);
+                }
+
+                $branch->forceFill(['demo_seeded_at' => now()])->save();
+            }
         });
 
         if (! app()->environment('testing') && is_file(database_path('seeders/data/taziva_catalogue.json'))) {
@@ -93,7 +148,7 @@ class DemoController extends Controller
 
         return response()->json([
             'success' => true,
-            'message' => 'Demo data seeded successfully for '.$branch->name.'.',
+            'message' => 'Demo data, Rusape & Mutare branches, catalogue, and product images seeded successfully.',
         ]);
     }
 
