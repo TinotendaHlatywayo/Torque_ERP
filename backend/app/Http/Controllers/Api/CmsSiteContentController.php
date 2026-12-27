@@ -17,7 +17,7 @@ class CmsSiteContentController extends Controller
     public function update(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'content' => ['required', 'array', 'max:200'],
+            'content' => ['required', 'array', 'max:'.(count(CmsSiteContent::defaults()) + 50)],
         ]);
 
         $site = $this->site();
@@ -82,8 +82,12 @@ class CmsSiteContentController extends Controller
             }
 
             if (in_array($key, $mediaKeys, true)) {
-                validator(['value' => $value], ['value' => ['nullable', 'string', 'exists:cms_media,id']])->validate();
-                $normalized[$key] = $value ?: null;
+                validator(['value' => $value], ['value' => ['nullable', 'string']])->validate();
+                $media = $value ? trim((string) $value) : null;
+                if ($media !== null && ! is_numeric($media) && ! str_starts_with($media, '/') && ! str_starts_with($media, 'http://') && ! str_starts_with($media, 'https://')) {
+                    abort(422, 'Invalid site media value.');
+                }
+                $normalized[$key] = $media;
 
                 continue;
             }

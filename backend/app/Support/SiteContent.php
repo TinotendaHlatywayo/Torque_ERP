@@ -25,7 +25,7 @@ class SiteContent
         $defaults = CmsSiteContent::imageDefaults();
         $ids = [];
         foreach (CmsSiteContent::mediaKeys() as $key) {
-            if (! empty($content[$key])) {
+            if (! empty($content[$key]) && ctype_digit((string) $content[$key])) {
                 $ids[] = $content[$key];
             }
         }
@@ -33,10 +33,18 @@ class SiteContent
         $images = [];
 
         foreach (CmsSiteContent::mediaKeys() as $key) {
-            $media = isset($content[$key]) && $content[$key] ? $mediaById->get($content[$key]) : null;
+            $value = isset($content[$key]) && $content[$key] ? trim((string) $content[$key]) : null;
+            $media = $value && ctype_digit($value) ? $mediaById->get($value) : null;
             $fallback = $defaults[$key];
+            if ($media) {
+                $url = $this->imageUrl($media);
+            } elseif ($value && (str_starts_with($value, '/') || str_starts_with($value, 'http://') || str_starts_with($value, 'https://'))) {
+                $url = str_starts_with($value, 'http') ? $value : url($value);
+            } else {
+                $url = url($fallback['url']);
+            }
             $images[$key] = [
-                'url' => $media ? $this->imageUrl($media) : url($fallback['url']),
+                'url' => $url,
                 'alt' => $content[$this->imageAltKey($key)] ?: $fallback['alt'],
             ];
         }
