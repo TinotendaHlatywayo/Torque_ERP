@@ -257,19 +257,14 @@ class DemoController extends Controller
     public function wipe(): JsonResponse
     {
         $platform = Platform::first();
-        $branches = Branch::where('code', 'not like', 'DEMO-DST-%')->get()->values()->all();
-        $demoCreatedBranchIds = $this->demoCreatedBranchIds($platform);
+        $branches = Branch::withTrashed()->get()->values()->all();
 
-        DB::transaction(function () use ($branches, $demoCreatedBranchIds, $platform): void {
+        DB::transaction(function () use ($branches, $platform): void {
             foreach ($branches as $branch) {
                 $this->wipeBranch($branch);
-                $branch->forceFill(['demo_seeded_at' => null])->save();
-
-                if (in_array($branch->id, $demoCreatedBranchIds, true)) {
-                    DB::table('branch_users')->where('branch_id', $branch->id)->delete();
-                    DB::table('settings')->where('scope_type', 'branch')->where('scope_id', $branch->id)->delete();
-                    Branch::withTrashed()->where('id', $branch->id)->forceDelete();
-                }
+                DB::table('branch_users')->where('branch_id', $branch->id)->delete();
+                DB::table('settings')->where('scope_type', 'branch')->where('scope_id', $branch->id)->delete();
+                Branch::withTrashed()->where('id', $branch->id)->forceDelete();
             }
 
             $this->clearDemoCreatedBranchIds($platform);
@@ -280,7 +275,7 @@ class DemoController extends Controller
         return response()->json([
             'success' => true,
             'branches_wiped' => count($branches),
-            'message' => 'System demo data wiped across '.count($branches).' branch'.(count($branches) === 1 ? '' : 'es').'.',
+            'message' => 'System demo data wiped and all branches removed successfully.',
         ]);
     }
 

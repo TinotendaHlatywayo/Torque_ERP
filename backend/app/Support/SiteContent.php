@@ -39,9 +39,9 @@ class SiteContent
             if ($media) {
                 $url = $this->imageUrl($media);
             } elseif ($value && (str_starts_with($value, '/') || str_starts_with($value, 'http://') || str_starts_with($value, 'https://'))) {
-                $url = str_starts_with($value, 'http') ? $value : url($value);
+                $url = $value;
             } else {
-                $url = url($fallback['url']);
+                $url = $fallback['url'];
             }
             $images[$key] = [
                 'url' => $url,
