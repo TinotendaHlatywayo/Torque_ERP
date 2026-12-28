@@ -7,3 +7,6 @@ storage/
 .DS_Store
 
 .github/
+
+# local dashboard env
+backend/.env.dashboard

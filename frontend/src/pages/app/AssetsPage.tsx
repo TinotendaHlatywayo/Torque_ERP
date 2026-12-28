@@ -132,6 +132,7 @@ export default function AssetsPage() {
         currency_code: createForm.currency_code,
         location: createForm.location,
         custodian: createForm.custodian,
+        next_service_due: createForm.next_service_due || null,
         ...(createForm.source_type && createForm.source_id
           ? { source_type: createForm.source_type, source_id: createForm.source_id }
           : {}),
@@ -240,6 +241,7 @@ export default function AssetsPage() {
                     <div>
                       <div className="font-medium">{asset.name}</div>
                       <div className="text-xs text-muted-foreground">{asset.location} · {asset.custodian} · acquired {asset.acquisition_date}</div>
+                      <div className="text-xs text-muted-foreground">Next service due: {asset.next_service_due ?? 'Not set'}</div>
                     </div>
                     <div className="text-right">
                       <div className="text-sm">{formatMoney(asset.cost_minor, asset.currency_code)}</div>
@@ -264,6 +266,7 @@ export default function AssetsPage() {
                   </div>
                   <div><Label htmlFor="asset-location">Location</Label><Input id="asset-location" required value={createForm.location} onChange={(event) => setCreateForm({ ...createForm, location: event.target.value })} /></div>
                   <div><Label htmlFor="asset-custodian">Custodian</Label><Input id="asset-custodian" required value={createForm.custodian} onChange={(event) => setCreateForm({ ...createForm, custodian: event.target.value })} /></div>
+                  <div><Label htmlFor="asset-next-service-due">Next service due</Label><Input id="asset-next-service-due" type="date" value={createForm.next_service_due} onChange={(event) => setCreateForm({ ...createForm, next_service_due: event.target.value })} /></div>
                   <div>
                     <Label htmlFor="asset-source-type">Existing purchase link</Label>
                     <select id="asset-source-type" className={selectClass} value={createForm.source_type} onChange={(event) => setCreateForm({ ...createForm, source_type: event.target.value })}>
@@ -294,6 +297,7 @@ export default function AssetsPage() {
                   <>
                     <div>Acquired {selectedAsset.acquisition_date} · cost {formatMoney(selectedAsset.cost_minor, selectedAsset.currency_code)} · status {selectedAsset.status}</div>
                     <div>Location: {selectedAsset.location} · Custodian: {selectedAsset.custodian}</div>
+                    <div>Next service due: {selectedAsset.next_service_due ?? 'Not set'}</div>
                     <div>Source: {selectedAsset.source_type ? `${selectedAsset.source_type} (${selectedAsset.source_id})` : 'Not linked'}</div>
                     {selectedAsset.description && <div>{selectedAsset.description}</div>}
                     {selectedAsset.status === 'disposed' && (
