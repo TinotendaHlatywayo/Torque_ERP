@@ -79,9 +79,22 @@ Scope (per instruction): workshop jobs, tasks, reservations, transfers, assets, 
 - New migrations `2026_12_28_000003_create_customer_requests_table.php` and `2026_12_28_000004_add_service_date_and_waiting_parts_fields.php` use standard Laravel schema types/foreign keys only; not executed against MySQL/MariaDB here (no live DB changed).
 - Existing money-movement/dashboard SQL that uses driver-specific date/aggregation branches was not changed in Phase 4; prior MySQL verification note from progress still applies.
 
-### Phase 5 — Demo seeder covering every panel, with identifiable demo records and admin-only wipe
-**Exists:** `backend/app/Http/Controllers/Api/DemoController.php` seeds users, catalogue, fitments, finance (accounts + opening/adjustment movements), sales, reservations, workshop jobs, stock operations, HR/payroll, loyalty/content, tasks (and more). Demo accounts renamed to real names; demo records are identifiable (DEMO-* refs, `demo_seeded_at`, demo reason/notes). Wipe is admin-only (`DemoDataAccess::authorize`) and branch-scoped; `DemoComprehensiveSeedingTest`, `DemoDataSeedingTest`, `DemoBranchScopingTest` exist.
-**Missing / to verify:** cover every dashboard panel required by the reference (including monthly target setting if needed, customer requests/missed sales once added, and any new metrics). Ensure wipe removes only demo records and leaves real data intact.
+### Phase 5 — Demo seeder covering every panel, with identifiable demo records and admin-only wipe (DONE - code/tests only; no live DB migration/seed/wipe)
+**Done:**
+- Fixed `DemoComprehensiveSeedingTest` / `DemoBranchScopingTest` failures (root causes): demo seeder used `customer_deposits` table that is not in migrations; wipe deleted demo payment accounts but left demo money movements (FK); wipe also deleted demo-created branches after `wipeBranch()` in a way that left FK/leftover state in the system-wipe path; reservation expiring-today assertion queried encrypted `customer_email` via raw SQL.
+- `DemoController` wipe now: treats `customer_deposits` as optional (`Schema::hasTable`); deletes demo money movements by demo markers + by demo sale/return source ids before deleting demo-flagged payment accounts; detaches only demo-customer links on demo-marked records; protects real products/customers referenced by non-demo records; deletes demo payroll accrual expense rows (`Payroll accrual run %`) only when no non-demo payslips remain; removes demo-created branches only when no real data remains (and purges remaining demo scaffold rows for empty demo-created branches).
+- Demo seed covers dashboard needs: 12 months of demo sales (with `unit_cost_minor` on items and mixed payment methods), monthly sales target (`monthly_sales_target`), customer requests (missed/in-stock, vehicle make/model), overdue task, expiring reservation (today), overdue supplier bill, asset with overdue `next_service_due`, workshop job in `waiting_for_parts` linked to a part line, and an in-transit stock transfer. Demo records remain identifiable (`is_demo` accounts, `DEMO-*` refs/keys, `Demo:`/`Demo %` markers, `demo_seeded_at`).
+- Added test coverage that wipe removes only demo records and preserves real records (real product/category/unit/customer, real non-demo payment account, real sale + sale item + real stock level after sale remain after wipe). Assertions not weakened; FK constraints remain enabled.
+
+**Verification (local, no live DB):**
+- `cd backend && php artisan test --filter=DemoComprehensiveSeedingTest` — PASS (2 tests, 146 assertions).
+- `cd backend && php artisan test --filter=DemoBranchScopingTest` — PASS (3 tests, 22 assertions).
+- `cd backend && php artisan test` — PASS (436 tests, 3568 assertions, 1 skipped).
+- `npm --prefix frontend run typecheck` — PASS.
+
+**Not done / cautions:**
+- No migration applied to any live DB; no demo seed/wipe run against any non-test DB.
+- Existing environment mismatch remains (see “Which database the local app connects to” above): `.env` points to unreachable compose `db`/`tms_erp`; real host data appears in `torqueerp_test` on `127.0.0.1`. Do not migrate/seed/wipe until the target DB is confirmed.
 
 ### Phase 6 — Dashboard API endpoints with tests
 **Exists:** `GET /api/branches/{branch}/dashboard/v2` (`DashboardMetricsController`/`DashboardMetricsService`) returns finance_metrics (now includes monthly invoiced revenue/target/progress/month label), inventory_intelligence (reorder, ageing, ABC), cash_forecast, data_quality, windows/capabilities. `GET /api/branches/{branch}/finance/metrics`, analytics endpoints (`/analytics/financial`, `/analytics/revenue-forecast`), report endpoints. Tests: `DashboardV2Test` (reorder/ageing/ABC/forecast/insufficient-data/permission-branch scoping), analytics/report tests.

@@ -30,6 +30,7 @@ use App\Models\Product;
 use App\Models\ProductFitment;
 use App\Models\ProductOemRef;
 use App\Models\ProductUnit;
+use App\Models\Reservation;
 use App\Models\SalaryGrade;
 use App\Models\Sale;
 use App\Models\SaleItem;
@@ -231,9 +232,12 @@ class DemoController extends Controller
         $this->seedReservations($branch, $actor, $products['OF-210']);
         $this->seedWorkshop($branch, $actor, $customers['RUSAPE-FLEET'], $products['OF-210'], $sales[0]);
         $this->seedStockOperations($branch, $actor, $destination, $products);
+        $this->seedOverdueAndExpiring($branch, $actor, $products, $customers, $users);
         $this->seedHrAndPayroll($branch, $actor, $users['manager']);
         $this->seedLoyaltyAndContent($branch, $actor, $customers['MAYA']);
         $this->seedTasks($branch, $actor, $users['manager']);
+        $this->seedCustomerRequests($branch, $actor, $customers, $products);
+        $this->seedMonthlyTarget($branch, $actor);
     }
 
     public function seedBranchEndpoint(Branch $branch): JsonResponse
@@ -266,14 +270,19 @@ class DemoController extends Controller
 
         DB::transaction(function () use ($branchesToWipe, $branchesToDelete, $platform): void {
             foreach ($branchesToWipe as $branch) {
+                $wasDemoSeeded = $branch->demo_seeded_at !== null;
                 $this->wipeBranch($branch);
                 $branch->forceFill(['demo_seeded_at' => null])->save();
+
+                // If this branch was only demo-seeded and has no remaining real data, remove the empty branch.
+                if ($wasDemoSeeded && ! in_array($branch->id, array_map(fn ($b) => $b->id, $branchesToDelete), true)) {
+                    $this->purgeDemoCreatedBranch($branch);
+                }
             }
 
             foreach ($branchesToDelete as $branch) {
-                DB::table('branch_users')->where('branch_id', $branch->id)->delete();
-                DB::table('settings')->where('scope_type', 'branch')->where('scope_id', $branch->id)->delete();
-                Branch::withTrashed()->where('id', $branch->id)->forceDelete();
+                // demo-created branches: remove all their rows, then delete the branch record
+                $this->purgeDemoCreatedBranch($branch);
             }
 
             $this->clearDemoCreatedBranchIds($platform);
@@ -764,6 +773,9 @@ class DemoController extends Controller
                 ['branch_id' => $branch->id, 'sku' => $definition['sku']],
                 $attributes,
             );
+            // Give demo products a unit cost so profit reporting has data.
+            $attributes['unit_cost_minor'] = (int) round($definition['price'] * 0.6);
+
             $product->update($attributes);
 
             $level = StockLevel::firstOrCreate(
@@ -1097,6 +1109,36 @@ class DemoController extends Controller
             );
         }
 
+        // 12 months of sales with varied payment methods and unit costs for dashboard charts.
+        $monthSkus = array_keys($products);
+        $methods = ['cash_usd', 'ecocash_usd', 'card_usd', 'bank_transfer_usd', 'cash_zwg'];
+        for ($i = 0; $i < 12; $i++) {
+            $monthDate = now()->startOfMonth()->subMonths($i)->addDays(3)->setTime(10, 0);
+            $skuA = $monthSkus[$i % count($monthSkus)];
+            $skuB = $monthSkus[($i + 3) % count($monthSkus)];
+            $qtyA = (string) (1 + ($i % 3));
+            $qtyB = '1';
+            $method = $methods[$i % count($methods)];
+            $existing = Sale::where('branch_id', $branch->id)->where('idempotency_key', 'demo-sale:'.$branch->id.':month-'.$i)->first();
+            if ($existing instanceof Sale) {
+                $sales[] = $existing;
+                continue;
+            }
+            $sale = $checkout->checkout(
+                $branch,
+                $actor,
+                $this->salePayload($branch, $customers[['RUSAPE-FLEET','TINO','MAYA'][$i % 3]], $products, [$skuA => $qtyA, $skuB => $qtyB], 'month-'.$i, $accounts, $method),
+                'demo-sale:'.$branch->id.':month-'.$i,
+                null,
+                true,
+            );
+            $sale->forceFill(['created_at' => $monthDate, 'updated_at' => $monthDate])->save();
+            $sale->items()->update(['created_at' => $monthDate]);
+            $sale->payments()->update(['created_at' => $monthDate]);
+            $sale->refresh();
+            $sales[] = $sale;
+        }
+
         $firstSale = $sales[0];
         $firstItem = $firstSale->items->first();
 
@@ -1124,7 +1166,7 @@ class DemoController extends Controller
      * @param  array<string, PaymentAccount>  $accounts
      * @return array<string, mixed>
      */
-    private function salePayload(Branch $branch, Customer $customer, array $products, array $lines, string $key, array $accounts): array
+    private function salePayload(Branch $branch, Customer $customer, array $products, array $lines, string $key, array $accounts, string $method = 'cash_usd'): array
     {
         $payloadLines = [];
         $totalMinor = 0;
@@ -1147,7 +1189,7 @@ class DemoController extends Controller
             'lines' => $payloadLines,
             'payments' => [
                 [
-                    'method' => 'cash',
+                    'method' => $method,
                     'amount_minor' => $totalMinor,
                     'currency_code' => $branch->currency_code,
                     'reference' => 'DEMO-SALE-'.$key,
@@ -1247,17 +1289,30 @@ class DemoController extends Controller
             ->first();
 
         if (! $transfer instanceof StockTransfer) {
-            $transfer = $transfers->create($branch, $actor, [
-                'destination_branch_id' => $destination->id,
-                'product_id' => $products['SA-490']->id,
-                'unit_id' => $products['SA-490']->base_unit_id,
-                'destination_product_id' => $destinationProduct->id,
-                'destination_unit_id' => $destinationProduct->base_unit_id,
-                'quantity' => '3',
-                'reason' => 'Demo interstate stock balancing.',
-            ]);
-            $transfer = $transfers->dispatch($transfer, $actor);
-            $transfers->receive($transfer, $actor);
+            $level = StockLevel::where('branch_id', $branch->id)->where('product_id', $products['SA-490']->id)->first();
+            $available = $level ? max(0, (float) $level->quantity_on_hand - (float) $level->quantity_reserved) : 0;
+            if ($available >= 1) {
+                $qty = $available >= 3 ? '3' : ((string) (int) floor($available));
+                if ((float) $qty >= 1) {
+                    try {
+                        $transfer = $transfers->create($branch, $actor, [
+                            'destination_branch_id' => $destination->id,
+                            'product_id' => $products['SA-490']->id,
+                            'unit_id' => $products['SA-490']->base_unit_id,
+                            'destination_product_id' => $destinationProduct->id,
+                            'destination_unit_id' => $destinationProduct->base_unit_id,
+                            'quantity' => $qty,
+                            'reason' => 'Demo interstate stock balancing.',
+                        ]);
+                        $transfer = $transfers->dispatch($transfer, $actor);
+                        $transfers->markInTransit($transfer, $actor);
+                    } catch (\Throwable $e) {
+                        // best-effort demo transfer
+                    }
+                }
+            }
+        } elseif ($transfer->status === StockTransfer::STATUS_DISPATCHED) {
+            try { $transfers->markInTransit($transfer, $actor); } catch (\Throwable $e) {}
         }
 
         $stocktakes = app(StocktakeService::class);
@@ -1565,22 +1620,204 @@ class DemoController extends Controller
         $tasks = app(TaskService::class);
 
         $definitions = [
-            ['Demo: check reorder suggestions', 'Review demo reorder suggestions and confirm stock levels.'],
-            ['Demo: follow up overdue supplier bill', 'Contact the demo supplier and confirm payment timing.'],
+            ['Demo: check reorder suggestions', 'Review demo reorder suggestions and confirm stock levels.', now()->addDays(3), 'normal', Task::STATUS_OPEN],
+            ['Demo: follow up overdue supplier bill', 'Contact the demo supplier and confirm payment timing.', now()->subDays(2), 'high', Task::STATUS_OPEN], // overdue
+            ['Demo: restock fast movers', 'Restock demo fast moving parts for the weekend.', now()->addDay(), 'high', Task::STATUS_IN_PROGRESS],
         ];
 
-        foreach ($definitions as [$title, $description]) {
-            if (Task::where('branch_id', $branch->id)->where('title', $title)->exists()) {
-                continue;
+        foreach ($definitions as [$title, $description, $dueAt, $priority, $status]) {
+            $task = Task::where('branch_id', $branch->id)->where('title', $title)->first();
+            if (! $task instanceof Task) {
+                $task = $tasks->create($branch, $actor, [
+                    'title' => $title,
+                    'description' => $description,
+                    'assigned_to' => $manager->id,
+                    'priority' => $priority,
+                    'due_at' => $dueAt,
+                ]);
             }
+            if ($task->status !== $status) {
+                $task->forceFill(['status' => $status])->save();
+            }
+            if ($task->due_at?->format('Y-m-d H:i') !== $dueAt->format('Y-m-d H:i')) {
+                $task->forceFill(['due_at' => $dueAt])->save();
+            }
+        }
+    }
 
-            $tasks->create($branch, $actor, [
-                'title' => $title,
-                'description' => $description,
-                'assigned_to' => $manager->id,
-                'priority' => 'normal',
-                'due_at' => now()->addDays(3),
+    /**
+     * @param  array<string, \App\Models\Customer>  $customers
+     * @param  array<string, \App\Models\Product>  $products
+     */
+    private function seedCustomerRequests(Branch $branch, User $actor, array $customers, array $products): void
+    {
+        $defs = [
+            ['requested_name' => 'Front Brake Pad Set', 'vehicle_make' => 'Toyota', 'vehicle_model' => 'Hilux', 'was_in_stock' => false, 'customer' => 'RUSAPE-FLEET', 'product' => null, 'quantity' => '2', 'notes' => 'Demo: asked for but not in stock.'],
+            ['requested_name' => 'Diesel Oil Filter', 'vehicle_make' => 'Nissan', 'vehicle_model' => 'NP300', 'was_in_stock' => false, 'customer' => 'TINO', 'product' => null, 'quantity' => '1', 'notes' => 'Demo: missed sale.'],
+            ['requested_name' => $products['OF-210']->name, 'vehicle_make' => 'Toyota', 'vehicle_model' => 'Corolla', 'was_in_stock' => true, 'customer' => 'MAYA', 'product' => $products['OF-210']->id, 'quantity' => '1', 'notes' => 'Demo: in stock request.'],
+        ];
+        foreach ($defs as $i => $def) {
+            $existing = \App\Models\CustomerRequest::where('branch_id', $branch->id)
+                ->where('requested_name', $def['requested_name'])
+                ->where('vehicle_make', $def['vehicle_make'])
+                ->where('vehicle_model', $def['vehicle_model'])
+                ->where('is_demo', true)
+                ->first();
+            $payload = [
+                'customer_id' => $customers[$def['customer']]->id ?? null,
+                'product_id' => $def['product'],
+                'requested_name' => $def['requested_name'],
+                'vehicle_make' => $def['vehicle_make'],
+                'vehicle_model' => $def['vehicle_model'],
+                'was_in_stock' => $def['was_in_stock'],
+                'quantity' => $def['quantity'],
+                'notes' => $def['notes'],
+                'status' => \App\Models\CustomerRequest::STATUS_OPEN,
+                'is_demo' => true,
+                'requested_at' => now()->subDays(5 - $i),
+                'actor_id' => $actor->id,
+            ];
+            if ($existing instanceof \App\Models\CustomerRequest) {
+                $existing->forceFill($payload)->save();
+            } else {
+                \App\Models\CustomerRequest::create(array_merge($payload, ['branch_id' => $branch->id]));
+            }
+        }
+    }
+
+    private function seedMonthlyTarget(Branch $branch, User $actor): void
+    {
+        // Monthly target in USD minor units so the dashboard shows progress.
+        $this->settingsSet($branch, 'monthly_sales_target', 500000, $actor);
+    }
+
+    private function settingsSet(Branch $branch, string $key, mixed $value, User $actor): void
+    {
+        $setting = \App\Models\Setting::where('scope_type', 'branch')->where('scope_id', $branch->id)->where('key', $key)->first();
+        if ($setting) {
+            $setting->forceFill(['value' => ['value' => $value], 'updated_by' => $actor->id])->save();
+        } else {
+            \App\Models\Setting::create(['scope_type' => 'branch', 'scope_id' => $branch->id, 'key' => $key, 'value' => ['value' => $value], 'updated_by' => $actor->id]);
+        }
+    }
+
+    /**
+     * @param  array<string, \App\Models\Product>  $products
+     * @param  array<string, \App\Models\Customer>  $customers
+     * @param  array<string, \App\Models\User>  $users
+     */
+    private function seedOverdueAndExpiring(Branch $branch, User $actor, array $products, array $customers, array $users): void
+    {
+        // Overdue supplier bill (overdue item)
+        $overdueBill = SupplierBill::firstOrCreate(
+            ['branch_id' => $branch->id, 'supplier_name' => 'Apex Auto Parts', 'bill_number' => 'DEMO-INV-OVERDUE'],
+            [
+                'amount_minor' => 80000,
+                'currency_code' => $branch->currency_code,
+                'bill_date' => now()->subDays(40)->toDateString(),
+                'due_date' => now()->subDays(5)->toDateString(),
+                'paid_minor' => 0,
+                'status' => 'unpaid',
+                'actor_id' => $actor->id,
+            ]
+        );
+        $overdueBill->forceFill(['due_date' => now()->subDays(5)->toDateString(), 'status' => 'unpaid', 'paid_minor' => 0])->save();
+
+        // Expiring reservation (expires today)
+        $expiringKey = $this->stableUuid($branch->id.'|reservation|expiring-today');
+        $product = $products['AF-115'];
+        $existing = Reservation::query()->where('branch_id', $branch->id)->where('idempotency_key', $expiringKey)->first();
+        if (! $existing instanceof Reservation) {
+            $level = StockLevel::where('branch_id', $branch->id)->where('product_id', $product->id)->first();
+            if (! $level) {
+                $level = StockLevel::create(['branch_id' => $branch->id, 'product_id' => $product->id, 'quantity_on_hand' => '5', 'quantity_reserved' => '0']);
+            }
+            if (bccomp((string) $level->quantity_on_hand, '1', 4) < 0) {
+                $level->update(['quantity_on_hand' => '5']);
+            }
+            try {
+                $result = app(ReservationService::class)->create($branch, $product, [
+                    'name' => 'Demo Expiring Customer',
+                    'email' => 'expiring@example.com',
+                    'phone' => '+263772220000',
+                    'quantity' => '1',
+                ], $expiringKey, $actor);
+                $existing = $result['reservation'];
+            } catch (\Throwable) {
+                $existing = null;
+            }
+        }
+        if (! $existing instanceof Reservation) {
+            $existing = Reservation::updateOrCreate(
+                ['branch_id' => $branch->id, 'idempotency_key' => $expiringKey],
+                [
+                    'product_id' => $product->id,
+                    'unit_id' => $product->base_unit_id,
+                    'reservation_number' => 'DEMO-EXP-'.substr($branch->id, -6),
+                    'product_name' => $product->name,
+                    'quantity' => '1',
+                    'amount_minor' => $product->selling_price_minor,
+                    'currency_code' => $branch->currency_code,
+                    'customer_name' => 'Demo Expiring Customer',
+                    'customer_email' => 'expiring@example.com',
+                    'customer_phone' => '+263772220000',
+                    'token_hash' => hash('sha256', $expiringKey),
+                    'request_hash' => hash('sha256', 'expiring'),
+                    'status' => Reservation::STATUS_AWAITING_PAYMENT,
+                    'expires_at' => now()->endOfDay(),
+                    'actor_id' => $actor->id,
+                ]
+            );
+        }
+        $existing->forceFill([
+            'reservation_number' => 'DEMO-EXP-'.substr($branch->id, -6),
+            'customer_name' => 'Demo Expiring Customer',
+            'customer_email' => 'expiring@example.com',
+            'expires_at' => now()->endOfDay(),
+            'status' => Reservation::STATUS_AWAITING_PAYMENT,
+        ])->save();
+
+        // Asset needing service (service due overdue)
+        $asset = Asset::where('branch_id', $branch->id)->where('name', 'Demo Diagnostic Scanner')->first();
+        if ($asset instanceof Asset) {
+            $asset->forceFill(['next_service_due' => now()->subDays(1)->toDateString()])->save();
+        }
+
+        // Workshop job waiting for parts (overdue-ish attention item)
+        $waitingJob = ServiceJob::where('branch_id', $branch->id)->where('complaint', 'Demo: waiting for brake pads delivery')->first();
+        if (! $waitingJob instanceof ServiceJob) {
+            $jobs = app(JobService::class);
+            $waitingJob = $jobs->createJob($branch, $actor, [
+                'customer_id' => $customers['TINO']->id,
+                'technician_id' => $actor->id,
+                'vehicle_make' => 'Nissan',
+                'vehicle_model' => 'NP300',
+                'vehicle_registration' => 'DEMO-WAIT-1',
+                'vehicle_year' => '2016',
+                'complaint' => 'Demo: waiting for brake pads delivery',
             ]);
+            $partLine = $jobs->addPartLine($waitingJob, $actor, [
+                'product_id' => $products['BP-104']->id,
+                'unit_id' => $products['BP-104']->base_unit_id,
+                'quantity' => '1',
+                'unit_price_minor' => $products['BP-104']->selling_price_minor,
+            ], 'demo-job-wait-part:'.$branch->id);
+            $waitingJob = $jobs->estimate($waitingJob, $actor);
+            $waitingJob = $jobs->approve($waitingJob, $actor, ['approval_reference' => 'DEMO-WAIT-APPROVAL']);
+            $waitingJob = $jobs->start($waitingJob, $actor);
+            $jobs->updateJob($waitingJob, $actor, ['status' => ServiceJob::STATUS_WAITING_FOR_PARTS, 'waiting_part_line_id' => $partLine->id]);
+        }
+
+        // Ensure at least one demo stock transfer is in transit for dashboard attention.
+        $inTransit = StockTransfer::where('source_branch_id', $branch->id)
+            ->where('reason', 'like', 'Demo %')
+            ->where('status', StockTransfer::STATUS_IN_TRANSIT)
+            ->first();
+        if (! $inTransit instanceof StockTransfer) {
+            $anyDemo = StockTransfer::where('source_branch_id', $branch->id)->where('reason', 'like', 'Demo %')->first();
+            if ($anyDemo instanceof StockTransfer && $anyDemo->status === StockTransfer::STATUS_DISPATCHED) {
+                try { app(StockTransferService::class)->markInTransit($anyDemo, $actor); } catch (\Throwable $e) {}
+            }
         }
     }
 
@@ -1639,11 +1876,142 @@ class DemoController extends Controller
             return;
         }
 
-        $this->wipeBranch($destination);
+        $this->purgeDemoCreatedBranch($destination);
+    }
 
-        DB::table('branch_users')->where('branch_id', $destination->id)->delete();
-        DB::table('settings')->where('scope_type', 'branch')->where('scope_id', $destination->id)->delete();
-        Branch::withTrashed()->where('id', $destination->id)->forceDelete();
+    private function purgeDemoCreatedBranch(Branch $branch): void
+    {
+        $branchId = $branch->id;
+        // Branch was created by demo seeder. Remove demo-marked records only; delete branch only if no real data remains.
+        $this->wipeBranch($branch);
+
+        $hasRealData = DB::table('sales')->where('branch_id', $branchId)->exists()
+            || DB::table('customers')->where('branch_id', $branchId)->exists()
+            || DB::table('products')->where('branch_id', $branchId)->exists()
+            || DB::table('service_jobs')->where('branch_id', $branchId)->exists()
+            || DB::table('stock_movements')->where('branch_id', $branchId)->exists()
+            || DB::table('money_movements')->where('branch_id', $branchId)->exists()
+            || DB::table('payment_accounts')->where('branch_id', $branchId)->where('is_demo', false)->exists()
+            || DB::table('expenses')->where('branch_id', $branchId)->exists()
+            || DB::table('supplier_bills')->where('branch_id', $branchId)->exists()
+            || DB::table('customer_requests')->where('branch_id', $branchId)->where('is_demo', false)->exists();
+
+        if ($hasRealData) {
+            // keep branch and any real records; only demo records were removed above
+            $branch->forceFill(['demo_seeded_at' => null])->save();
+            return;
+        }
+
+        // no real data remains: remove remaining demo scaffold rows and delete the demo-created branch
+        $transferIds = DB::table('stock_transfers')->where(function ($q) use ($branchId) {
+            $q->where('source_branch_id', $branchId)->orWhere('destination_branch_id', $branchId);
+        })->pluck('id');
+        if ($transferIds->isNotEmpty()) {
+            DB::table('stock_transfers')->whereIn('id', $transferIds)->delete();
+        }
+
+        $movementIds = DB::table('stock_movements')->where('branch_id', $branchId)->pluck('id');
+        if ($movementIds->isNotEmpty()) {
+            DB::table('stock_transfers')->whereIn('source_movement_id', $movementIds)->update(['source_movement_id' => null]);
+            DB::table('stock_transfers')->whereIn('destination_movement_id', $movementIds)->update(['destination_movement_id' => null]);
+            DB::table('stock_transfers')->whereIn('cancellation_movement_id', $movementIds)->update(['cancellation_movement_id' => null]);
+            DB::table('job_part_lines')->whereIn('stock_movement_id', $movementIds)->update(['stock_movement_id' => null]);
+            DB::table('stock_movements')->whereIn('reverses_movement_id', $movementIds)->update(['reverses_movement_id' => null]);
+            DB::table('stock_movements')->whereIn('id', $movementIds)->update(['reverses_movement_id' => null]);
+            DB::table('stock_movements')->whereIn('id', $movementIds)->delete();
+        }
+        $moneyMovementIds = DB::table('money_movements')->where('branch_id', $branchId)->pluck('id');
+        if ($moneyMovementIds->isNotEmpty()) {
+            DB::table('money_movements')->whereIn('reverses_movement_id', $moneyMovementIds)->update(['reverses_movement_id' => null]);
+            DB::table('money_movements')->whereIn('related_movement_id', $moneyMovementIds)->update(['related_movement_id' => null]);
+            DB::table('money_movements')->whereIn('id', $moneyMovementIds)->delete();
+        }
+
+        $returnIds = DB::table('sale_returns')->where('branch_id', $branchId)->pluck('id');
+        if ($returnIds->isNotEmpty()) {
+            DB::table('payments')->whereIn('return_id', $returnIds)->delete();
+            DB::table('receipts')->whereIn('sale_return_id', $returnIds)->delete();
+            DB::table('sale_return_items')->whereIn('sale_return_id', $returnIds)->delete();
+            DB::table('sale_returns')->whereIn('id', $returnIds)->delete();
+        }
+        $saleIds = DB::table('sales')->where('branch_id', $branchId)->pluck('id');
+        if ($saleIds->isNotEmpty()) {
+            DB::table('loyalty_sale_events')->whereIn('sale_id', $saleIds)->delete();
+            DB::table('payments')->whereIn('sale_id', $saleIds)->delete();
+            DB::table('receipts')->whereIn('sale_id', $saleIds)->delete();
+            DB::table('sale_items')->whereIn('sale_id', $saleIds)->delete();
+            DB::table('sales')->whereIn('id', $saleIds)->delete();
+        }
+        DB::table('payments')->where('branch_id', $branchId)->delete();
+        DB::table('receipts')->where('branch_id', $branchId)->delete();
+
+        $reservationIds = DB::table('reservations')->where('branch_id', $branchId)->pluck('id');
+        if ($reservationIds->isNotEmpty()) {
+            DB::table('reservation_payments')->whereIn('reservation_id', $reservationIds)->delete();
+            DB::table('reservation_notification_deliveries')->whereIn('reservation_id', $reservationIds)->delete();
+            DB::table('reservations')->whereIn('id', $reservationIds)->delete();
+        }
+
+        $jobIds = DB::table('service_jobs')->where('branch_id', $branchId)->pluck('id');
+        if ($jobIds->isNotEmpty()) {
+            DB::table('job_part_lines')->whereIn('job_id', $jobIds)->delete();
+            DB::table('job_labour_lines')->whereIn('job_id', $jobIds)->delete();
+            DB::table('service_jobs')->whereIn('id', $jobIds)->delete();
+        }
+        DB::table('workshop_services')->where('branch_id', $branchId)->delete();
+
+        $stocktakeIds = DB::table('stocktakes')->where('branch_id', $branchId)->pluck('id');
+        if ($stocktakeIds->isNotEmpty()) {
+            DB::table('stocktake_lines')->whereIn('stocktake_id', $stocktakeIds)->delete();
+            DB::table('stocktakes')->whereIn('id', $stocktakeIds)->delete();
+        }
+        DB::table('stocktake_lines')->where('branch_id', $branchId)->delete();
+        DB::table('customer_requests')->where('branch_id', $branchId)->delete();
+        DB::table('product_fitments')->where('branch_id', $branchId)->delete();
+        DB::table('product_oem_refs')->where('branch_id', $branchId)->delete();
+        DB::table('product_units')->where('branch_id', $branchId)->delete();
+        DB::table('stock_levels')->where('branch_id', $branchId)->delete();
+        DB::table('products')->where('branch_id', $branchId)->delete();
+        DB::table('categories')->where('branch_id', $branchId)->delete();
+        DB::table('units')->where('branch_id', $branchId)->delete();
+
+        DB::table('supplier_bill_payments')->where('branch_id', $branchId)->delete();
+        DB::table('supplier_bills')->where('branch_id', $branchId)->delete();
+        DB::table('expenses')->where('branch_id', $branchId)->delete();
+        DB::table('payroll_payments')->where('branch_id', $branchId)->delete();
+        DB::table('payroll_accruals')->where('branch_id', $branchId)->delete();
+        $payslipIds = DB::table('payslips')->where('branch_id', $branchId)->pluck('id');
+        if ($payslipIds->isNotEmpty()) { DB::table('payslip_lines')->whereIn('payslip_id', $payslipIds)->delete(); DB::table('payslips')->whereIn('id', $payslipIds)->delete(); }
+        DB::table('payroll_adjustments')->whereIn('payroll_run_id', DB::table('payroll_runs')->where('branch_id', $branchId)->pluck('id'))->delete();
+        DB::table('payroll_runs')->where('branch_id', $branchId)->delete();
+        DB::table('payroll_periods')->where('branch_id', $branchId)->delete();
+        DB::table('employee_pay_components')->where('branch_id', $branchId)->delete();
+        DB::table('employee_salary_assignments')->where('branch_id', $branchId)->delete();
+        DB::table('loan_repayments')->where('branch_id', $branchId)->delete();
+        DB::table('employee_loans')->where('branch_id', $branchId)->delete();
+        DB::table('hr_attachments')->where('branch_id', $branchId)->delete();
+        DB::table('disciplinary_records')->where('branch_id', $branchId)->delete();
+        DB::table('leave_requests')->where('branch_id', $branchId)->delete();
+        DB::table('attendance_records')->where('branch_id', $branchId)->delete();
+        DB::table('employees')->where('branch_id', $branchId)->delete();
+        DB::table('salary_grades')->where('branch_id', $branchId)->delete();
+        DB::table('leave_types')->where('branch_id', $branchId)->delete();
+        DB::table('payroll_statutory_rules')->where('branch_id', $branchId)->delete();
+        DB::table('asset_maintenances')->where('branch_id', $branchId)->delete();
+        DB::table('assets')->where('branch_id', $branchId)->delete();
+        DB::table('loyalty_qualifications')->where('branch_id', $branchId)->delete();
+        DB::table('loyalty_sale_events')->where('branch_id', $branchId)->delete();
+        DB::table('loyalty_configs')->where('branch_id', $branchId)->delete();
+        DB::table('notification_deliveries')->where('branch_id', $branchId)->delete();
+        DB::table('notification_preferences')->where('branch_id', $branchId)->delete();
+        DB::table('tasks')->where('branch_id', $branchId)->delete();
+        DB::table('payment_accounts')->where('branch_id', $branchId)->delete();
+        DB::table('customers')->where('branch_id', $branchId)->delete();
+        DB::table('report_exports')->where('scope_type', 'branch')->where('scope_id', $branchId)->delete();
+
+        DB::table('branch_users')->where('branch_id', $branchId)->delete();
+        DB::table('settings')->where('scope_type', 'branch')->where('scope_id', $branchId)->delete();
+        Branch::withTrashed()->where('id', $branchId)->forceDelete();
     }
 
     private function wipeBranch(Branch $branch): void
@@ -1654,101 +2022,329 @@ class DemoController extends Controller
         DB::table('cms_page_versions')->whereIn('cms_page_id', $pageIds)->delete();
         DB::table('cms_pages')->whereIn('id', $pageIds)->delete();
 
-        $reservationIds = DB::table('reservations')->where('branch_id', $branchId)->pluck('id');
-        DB::table('reservation_payments')->whereIn('reservation_id', $reservationIds)->delete();
-        DB::table('reservation_notification_deliveries')->where('branch_id', $branchId)->delete();
-        DB::table('reservations')->where('branch_id', $branchId)->delete();
-
-        $taskIds = DB::table('tasks')->where('branch_id', $branchId)->pluck('id');
-        DB::table('notification_deliveries')->where('branch_id', $branchId)->delete();
-        DB::table('task_completions')->where('branch_id', $branchId)->delete();
-        DB::table('task_events')->where('branch_id', $branchId)->delete();
-        DB::table('tasks')->where('branch_id', $branchId)->delete();
-        DB::table('notification_preferences')->where('branch_id', $branchId)->delete();
-        unset($taskIds);
-
-        foreach ([
-            'asset_maintenances',
-            'assets',
-            'stocktake_lines',
-            'stocktakes',
-            'job_part_lines',
-            'job_labour_lines',
-            'service_jobs',
-            'workshop_services',
-            'loyalty_qualifications',
-            'loyalty_sale_events',
-            'loyalty_configs',
-        ] as $table) {
-            DB::table($table)->where('branch_id', $branchId)->delete();
+        $demoReservationIds = DB::table('reservations')
+            ->where('branch_id', $branchId)
+            ->where(function ($q) {
+                $q->whereIn('customer_email', ['online@example.com', 'expiring@example.com'])
+                    ->orWhere('customer_name', 'like', 'Demo %')
+                    ->orWhere('reservation_number', 'like', 'RES-DEMO-%')
+                    ->orWhere('idempotency_key', 'like', 'demo-%');
+            })
+            ->pluck('id');
+        if ($demoReservationIds->isNotEmpty()) {
+            DB::table('reservation_payments')->whereIn('reservation_id', $demoReservationIds)->delete();
+            DB::table('reservation_notification_deliveries')->whereIn('reservation_id', $demoReservationIds)->delete();
+            DB::table('reservations')->whereIn('id', $demoReservationIds)->delete();
         }
 
-        DB::table('stock_transfers')->where('source_branch_id', $branchId)
-            ->orWhere('destination_branch_id', $branchId)
-            ->delete();
+        $demoTaskIds = DB::table('tasks')
+            ->where('branch_id', $branchId)
+            ->where(function ($q) {
+                $q->where('title', 'like', 'Demo:%')
+                    ->orWhere('description', 'like', 'Demo %');
+            })
+            ->pluck('id');
+        if ($demoTaskIds->isNotEmpty()) {
+            DB::table('notification_deliveries')->whereIn('task_id', $demoTaskIds)->delete();
+            DB::table('task_completions')->whereIn('task_id', $demoTaskIds)->delete();
+            DB::table('task_events')->whereIn('task_id', $demoTaskIds)->delete();
+            DB::table('tasks')->whereIn('id', $demoTaskIds)->delete();
+        }
+        DB::table('notification_preferences')->where('branch_id', $branchId)->where('event_type', 'like', 'demo%')->delete();
 
-        $payslipIds = DB::table('payslips')->where('branch_id', $branchId)->pluck('id');
-        DB::table('payslip_lines')->whereIn('payslip_id', $payslipIds)->delete();
-
-        foreach ([
-            'loan_repayments',
-            'payroll_adjustments',
-            'payroll_payments',
-            'payroll_accruals',
-            'payslips',
-            'payroll_runs',
-            'payroll_periods',
-            'employee_loans',
-            'employee_pay_components',
-            'employee_salary_assignments',
-            'payroll_statutory_rules',
-            'hr_attachments',
-            'disciplinary_records',
-            'leave_requests',
-            'attendance_records',
-            'employees',
-            'salary_grades',
-            'leave_types',
-        ] as $table) {
-            DB::table($table)->where('branch_id', $branchId)->delete();
+        $demoAssetIds = DB::table('assets')->where('branch_id', $branchId)->where(function ($q) {
+            $q->where('name', 'like', 'Demo %')->orWhere('source_type', 'demo');
+        })->pluck('id');
+        if ($demoAssetIds->isNotEmpty()) {
+            DB::table('asset_maintenances')->whereIn('asset_id', $demoAssetIds)->delete();
+            DB::table('assets')->whereIn('id', $demoAssetIds)->delete();
         }
 
-        foreach ([
-            'supplier_bill_payments',
-            'sale_return_items',
-            'sale_returns',
-            'payments',
-            'receipts',
-            'sale_items',
-            'sales',
-            'expenses',
-            'supplier_bills',
-            'money_movements',
-            'stock_movements',
-            'product_fitments',
-            'product_oem_refs',
-            'catalogue_import_logs',
-            'product_units',
-            'stock_levels',
-            'products',
-            'categories',
-            'units',
-            'customers',
-            'sync_operations',
-            'fx_rates',
-            'document_templates',
-        ] as $table) {
-            DB::table($table)->where('branch_id', $branchId)->delete();
+        $demoStocktakeIds = DB::table('stocktakes')->where('branch_id', $branchId)->where('reason', self::STOCKTAKE_REASON)->pluck('id');
+        if ($demoStocktakeIds->isNotEmpty()) {
+            DB::table('stocktake_lines')->whereIn('stocktake_id', $demoStocktakeIds)->delete();
+            DB::table('stocktakes')->whereIn('id', $demoStocktakeIds)->delete();
         }
 
-        DB::table('payment_accounts')
+        $demoJobIds = DB::table('service_jobs')->where('branch_id', $branchId)->where('complaint', 'like', 'Demo:%')->pluck('id');
+        if ($demoJobIds->isNotEmpty()) {
+            DB::table('job_part_lines')->whereIn('job_id', $demoJobIds)->delete();
+            DB::table('job_labour_lines')->whereIn('job_id', $demoJobIds)->delete();
+            DB::table('service_jobs')->whereIn('id', $demoJobIds)->delete();
+        }
+        DB::table('workshop_services')->where('branch_id', $branchId)->where('code', 'DEMO-SERVICE')->delete();
+
+        DB::table('loyalty_qualifications')->where('branch_id', $branchId)->where(function ($q) {
+            $q->where('last_event_key', 'like', 'demo-%')->orWhere('source', 'demo');
+        })->delete();
+        DB::table('loyalty_sale_events')->where('branch_id', $branchId)->where(function ($q) {
+            $q->where('event_key', 'like', 'demo-%')->orWhere('source_ref', 'like', 'DEMO-%')->orWhere('source', 'demo');
+        })->delete();
+        $hasRealLoyalty = DB::table('loyalty_sale_events')->where('branch_id', $branchId)->exists()
+            || DB::table('loyalty_qualifications')->where('branch_id', $branchId)->exists();
+        if (! $hasRealLoyalty) {
+            DB::table('loyalty_configs')->where('branch_id', $branchId)->delete();
+        }
+
+        DB::table('stock_transfers')->where(function ($q) use ($branchId) {
+            $q->where('source_branch_id', $branchId)->orWhere('destination_branch_id', $branchId);
+        })->where('reason', 'like', 'Demo %')->delete();
+
+        $demoPayslipIds = DB::table('payslips')->where('branch_id', $branchId)
+            ->whereIn('payroll_run_id', DB::table('payroll_runs')->where('branch_id', $branchId)->pluck('id'))
+            ->whereIn('employee_id', DB::table('employees')->where('branch_id', $branchId)->where('employee_number', 'like', 'DEMO-EMP-%')->pluck('id'))
+            ->pluck('id');
+        DB::table('payslip_lines')->whereIn('payslip_id', $demoPayslipIds)->delete();
+        DB::table('payroll_payments')->where('branch_id', $branchId)->where('idempotency_key', 'like', 'demo-payroll-payment:%')->delete();
+        DB::table('payroll_accruals')->where('branch_id', $branchId)->whereIn('payslip_id', $demoPayslipIds)->delete();
+        DB::table('payslips')->whereIn('id', $demoPayslipIds)->delete();
+        // only delete runs/periods when no non-demo payslips remain
+        $nonDemoPayslipExists = DB::table('payslips')->where('branch_id', $branchId)->exists();
+        if (! $nonDemoPayslipExists) {
+            DB::table('payroll_payments')->where('branch_id', $branchId)->where('reference', 'like', 'DEMO-%')->delete();
+            DB::table('payroll_accruals')->where('branch_id', $branchId)->delete();
+            DB::table('payroll_adjustments')->whereIn('payroll_run_id', DB::table('payroll_runs')->where('branch_id', $branchId)->pluck('id'))->delete();
+            $runIds = DB::table('payroll_runs')->where('branch_id', $branchId)->pluck('id');
+            DB::table('payroll_runs')->where('branch_id', $branchId)->delete();
+            DB::table('payroll_periods')->where('branch_id', $branchId)->delete();
+            // remove demo-seeded payroll accrual expenses left by removed demo runs (no real payroll remains)
+            DB::table('expenses')->where('branch_id', $branchId)
+                ->where('category', 'Payroll')
+                ->where('description', 'like', 'Payroll accrual run %')
+                ->delete();
+        }
+
+        $demoEmployeeIds = DB::table('employees')->where('branch_id', $branchId)->where('employee_number', 'like', 'DEMO-EMP-%')->pluck('id');
+        if ($demoEmployeeIds->isNotEmpty()) {
+            DB::table('loan_repayments')->where('branch_id', $branchId)->whereIn('employee_id', $demoEmployeeIds)->delete();
+            DB::table('employee_loans')->where('branch_id', $branchId)->whereIn('employee_id', $demoEmployeeIds)->delete();
+            DB::table('employee_pay_components')->where('branch_id', $branchId)->whereIn('employee_id', $demoEmployeeIds)->delete();
+            DB::table('employee_salary_assignments')->where('branch_id', $branchId)->whereIn('employee_id', $demoEmployeeIds)->delete();
+            DB::table('hr_attachments')->where('branch_id', $branchId)->whereIn('employee_id', $demoEmployeeIds)->delete();
+            DB::table('disciplinary_records')->where('branch_id', $branchId)->whereIn('employee_id', $demoEmployeeIds)->delete();
+            DB::table('leave_requests')->where('branch_id', $branchId)->whereIn('employee_id', $demoEmployeeIds)->delete();
+            DB::table('attendance_records')->where('branch_id', $branchId)->whereIn('employee_id', $demoEmployeeIds)->delete();
+            DB::table('employees')->whereIn('id', $demoEmployeeIds)->delete();
+        }
+        DB::table('salary_grades')->where('branch_id', $branchId)->where('code', 'DEMO-MONTHLY')->delete();
+        DB::table('leave_types')->where('branch_id', $branchId)->where('code', 'DEMO-ANNUAL')->delete();
+        DB::table('payroll_statutory_rules')->where('branch_id', $branchId)->where('code', 'DEMO-PAYE')->delete();
+
+        $demoCustomerIds = DB::table('customers')->where('branch_id', $branchId)->whereIn('phone', ['+263771234567', '+263779876543', '+263772345678', '+263771111111'])->pluck('id');
+        $demoProductIds = DB::table('products')->where('branch_id', $branchId)->where(function ($q) {
+            $q->where('sku', 'like', 'BP-%')->orWhere('sku', 'like', 'OF-%')->orWhere('sku', 'like', 'SP-%')
+                ->orWhere('sku', 'like', 'AF-%')->orWhere('sku', 'like', 'SA-%')->orWhere('sku', 'like', 'BR-%')
+                ->orWhere('sku', 'like', 'CL-%')->orWhere('sku', 'like', 'BT-%')->orWhere('sku', 'like', 'LB-%')
+                ->orWhere('sku', 'like', 'DEMO-%');
+        })->pluck('id');
+
+        $demoSaleIds = DB::table('sales')->where('branch_id', $branchId)->where(function ($q) {
+            $q->where('idempotency_key', 'like', 'demo-sale:%')->orWhere('idempotency_key', 'like', 'demo-%');
+        })->pluck('id');
+        $demoReturnIds = DB::table('sale_returns')->where('branch_id', $branchId)->where(function ($q) {
+            $q->where('idempotency_key', 'like', 'demo-return:%')->orWhere('reason', 'like', 'Demo:%');
+        })->pluck('id');
+        if ($demoReturnIds->isNotEmpty()) {
+            DB::table('payments')->whereIn('return_id', $demoReturnIds)->delete();
+            DB::table('receipts')->whereIn('sale_return_id', $demoReturnIds)->delete();
+            DB::table('sale_return_items')->whereIn('sale_return_id', $demoReturnIds)->delete();
+            DB::table('sale_returns')->whereIn('id', $demoReturnIds)->delete();
+        }
+        if ($demoSaleIds->isNotEmpty()) {
+            $returnIdsForSales = DB::table('sale_returns')->whereIn('original_sale_id', $demoSaleIds)->pluck('id');
+            if ($returnIdsForSales->isNotEmpty()) {
+                DB::table('payments')->whereIn('return_id', $returnIdsForSales)->delete();
+                DB::table('receipts')->whereIn('sale_return_id', $returnIdsForSales)->delete();
+                DB::table('sale_return_items')->whereIn('sale_return_id', $returnIdsForSales)->delete();
+                DB::table('sale_returns')->whereIn('id', $returnIdsForSales)->delete();
+            }
+            DB::table('loyalty_sale_events')->whereIn('sale_id', $demoSaleIds)->delete();
+            DB::table('payments')->whereIn('sale_id', $demoSaleIds)->delete();
+            DB::table('receipts')->whereIn('sale_id', $demoSaleIds)->delete();
+            DB::table('sale_items')->whereIn('sale_id', $demoSaleIds)->delete();
+            DB::table('service_jobs')->whereIn('sale_id', $demoSaleIds)->update(['sale_id' => null]);
+            DB::table('sales')->whereIn('id', $demoSaleIds)->delete();
+        }
+        // demo payments/movements by markers (covers any not tied to demo sales)
+        DB::table('payments')->where('branch_id', $branchId)->where(function ($q) {
+            $q->where('reference', 'like', 'DEMO-%')->orWhere('idempotency_key', 'like', 'demo-%');
+        })->delete();
+
+        DB::table('supplier_bill_payments')->where('branch_id', $branchId)->where('reference', 'like', 'DEMO-%')->delete();
+        DB::table('supplier_bills')->where('branch_id', $branchId)->where('bill_number', 'like', 'DEMO-%')->delete();
+        DB::table('expenses')->where('branch_id', $branchId)->where('description', 'like', 'Demo %')->delete();
+        $demoMovementIds = DB::table('money_movements')->where('branch_id', $branchId)->where(function ($q) use ($demoSaleIds, $demoReturnIds) {
+            $q->where('source', 'demo')
+                ->orWhere('reference', 'like', 'DEMO-%')
+                ->orWhere('idempotency_key', 'like', 'demo-%');
+            if ($demoSaleIds->isNotEmpty()) {
+                $q->orWhere(function ($q2) use ($demoSaleIds) {
+                    $q2->where('source', 'sale_payment')->whereIn('source_id', $demoSaleIds);
+                })->orWhere(function ($q2) use ($demoSaleIds) {
+                    $q2->where('movement_type', 'sale_void_refund')->whereIn('source_id', $demoSaleIds);
+                });
+            }
+            if ($demoReturnIds->isNotEmpty()) {
+                $q->orWhere(function ($q2) use ($demoReturnIds) {
+                    $q2->where('movement_type', 'sale_return_refund')->whereIn('source_id', $demoReturnIds);
+                });
+            }
+        })->pluck('id');
+        if ($demoMovementIds->isNotEmpty()) {
+            DB::table('money_movements')->whereIn('reverses_movement_id', $demoMovementIds)->update(['reverses_movement_id' => null]);
+            DB::table('money_movements')->whereIn('related_movement_id', $demoMovementIds)->update(['related_movement_id' => null]);
+            DB::table('money_movements')->whereIn('id', $demoMovementIds)->delete();
+        }
+
+        $demoMovementIds = DB::table('stock_movements')->where('branch_id', $branchId)->where(function ($q) use ($demoProductIds) {
+            $q->where('reason', 'like', 'Demo %')
+                ->orWhere('idempotency_key', 'like', 'demo-%')
+                ->orWhereIn('product_id', $demoProductIds);
+        })->pluck('id');
+        if ($demoMovementIds->isNotEmpty()) {
+            DB::table('stock_transfers')->whereIn('source_movement_id', $demoMovementIds)->update(['source_movement_id' => null]);
+            DB::table('stock_transfers')->whereIn('destination_movement_id', $demoMovementIds)->update(['destination_movement_id' => null]);
+            DB::table('stock_transfers')->whereIn('cancellation_movement_id', $demoMovementIds)->update(['cancellation_movement_id' => null]);
+            DB::table('job_part_lines')->whereIn('stock_movement_id', $demoMovementIds)->update(['stock_movement_id' => null]);
+            DB::table('stock_movements')->whereIn('reverses_movement_id', $demoMovementIds)->update(['reverses_movement_id' => null]);
+            DB::table('stock_movements')->whereIn('id', $demoMovementIds)->update(['reverses_movement_id' => null]);
+            DB::table('stock_movements')->whereIn('id', $demoMovementIds)->delete();
+        }
+        // also detach/delete any remaining movements for demo products before product delete
+        $remainingDemoProductMovements = DB::table('stock_movements')->where('branch_id', $branchId)->whereIn('product_id', $demoProductIds)->pluck('id');
+        if ($remainingDemoProductMovements->isNotEmpty()) {
+            DB::table('job_part_lines')->whereIn('stock_movement_id', $remainingDemoProductMovements)->update(['stock_movement_id' => null]);
+            DB::table('stock_movements')->whereIn('reverses_movement_id', $remainingDemoProductMovements)->update(['reverses_movement_id' => null]);
+            DB::table('stock_movements')->whereIn('id', $remainingDemoProductMovements)->update(['reverses_movement_id' => null]);
+            DB::table('stock_movements')->whereIn('id', $remainingDemoProductMovements)->delete();
+        }
+
+        $demoReservationIds = DB::table('reservations')->where('branch_id', $branchId)
+            ->where(function($q) use ($demoProductIds){ $q->whereIn('product_id', $demoProductIds)->orWhere('email','like','%example.com')->orWhere('name','like','Demo %')->orWhere('idempotency_key','like','demo-%'); })
+            ->pluck('id');
+        if ($demoReservationIds->isNotEmpty()) {
+            DB::table('reservation_payments')->whereIn('reservation_id', $demoReservationIds)->delete();
+            DB::table('reservation_notification_deliveries')->whereIn('reservation_id', $demoReservationIds)->delete();
+        }
+        $demoStocktakeIds = DB::table('stocktakes')->where('branch_id', $branchId)->where('reason', self::STOCKTAKE_REASON)->pluck('id');
+        if ($demoStocktakeIds->isNotEmpty()) {
+            DB::table('stocktake_lines')->whereIn('stocktake_id', $demoStocktakeIds)->delete();
+            DB::table('stocktakes')->whereIn('id', $demoStocktakeIds)->delete();
+        }
+        $nonDemoSaleIds = DB::table('sales')->where('branch_id', $branchId)->whereNotIn('id', $demoSaleIds)->pluck('id');
+        $protectedProductIds = collect()
+            ->merge(DB::table('sale_items')->whereIn('sale_id', $nonDemoSaleIds)->whereNotNull('product_id')->pluck('product_id'))
+            ->merge(DB::table('sale_return_items')->where('branch_id', $branchId)->whereNotIn('sale_return_id', $demoReturnIds)->whereNotNull('product_id')->pluck('product_id'))
+            ->merge(DB::table('job_part_lines')->whereIn('job_id', DB::table('service_jobs')->where('branch_id', $branchId)->where('complaint', 'not like', 'Demo:%')->pluck('id'))->whereNotNull('product_id')->pluck('product_id'))
+            ->merge(DB::table('customer_requests')->where('branch_id', $branchId)->where('is_demo', false)->whereNotNull('product_id')->pluck('product_id'))
+            ->merge(DB::table('reservations')->where('branch_id', $branchId)->whereNotIn('id', $demoReservationIds)->whereNotNull('product_id')->pluck('product_id'))
+            ->merge(DB::table('stock_transfers')->where(function ($q) use ($branchId) { $q->where('source_branch_id', $branchId)->orWhere('destination_branch_id', $branchId); })->where('reason', 'not like', 'Demo %')->whereNotNull('product_id')->pluck('product_id'))
+            ->merge(DB::table('stock_transfers')->where(function ($q) use ($branchId) { $q->where('source_branch_id', $branchId)->orWhere('destination_branch_id', $branchId); })->where('reason', 'not like', 'Demo %')->whereNotNull('destination_product_id')->pluck('destination_product_id'))
+            ->merge(DB::table('stock_movements')->where('branch_id', $branchId)->whereNotIn('id', $demoMovementIds)->whereNotIn('id', $remainingDemoProductMovements)->whereNotNull('product_id')->pluck('product_id'))
+            ->merge(DB::table('stocktake_lines')->where('branch_id', $branchId)->whereNotIn('stocktake_id', $demoStocktakeIds)->whereNotNull('product_id')->pluck('product_id'))
+            ->unique()->all();
+        $deletableProductIds = collect($demoProductIds)->diff($protectedProductIds)->values();
+
+        // remove demo-marked transfers that reference deletable products (safety; real transfers protected above)
+        if ($deletableProductIds->isNotEmpty()) {
+            DB::table('stock_transfers')->where(function ($q) use ($branchId) {
+                $q->where('source_branch_id', $branchId)->orWhere('destination_branch_id', $branchId);
+            })->where('reason', 'like', 'Demo %')->where(function ($q) use ($deletableProductIds) {
+                $q->whereIn('product_id', $deletableProductIds)->orWhereIn('destination_product_id', $deletableProductIds);
+            })->delete();
+        }
+
+        DB::table('stocktake_lines')->whereIn('product_id', $deletableProductIds)->whereIn('stocktake_id', $demoStocktakeIds)->delete();
+        DB::table('job_part_lines')->whereIn('job_id', $demoJobIds)->delete();
+        DB::table('reservations')->whereIn('id', $demoReservationIds)->delete();
+        DB::table('product_fitments')->where('branch_id', $branchId)->whereIn('product_id', $deletableProductIds)->delete();
+        DB::table('product_oem_refs')->where('branch_id', $branchId)->whereIn('product_id', $deletableProductIds)->delete();
+        DB::table('product_units')->where('branch_id', $branchId)->whereIn('product_id', $deletableProductIds)->delete();
+        DB::table('stock_levels')->where('branch_id', $branchId)->whereIn('product_id', $deletableProductIds)->delete();
+        $stillReferenced = collect();
+        if ($deletableProductIds->isNotEmpty()) {
+            $stillReferenced = $stillReferenced
+                ->merge(DB::table('sale_items')->whereIn('product_id', $deletableProductIds)->pluck('product_id'))
+                ->merge(DB::table('sale_return_items')->whereIn('product_id', $deletableProductIds)->pluck('product_id'))
+                ->merge(DB::table('stock_movements')->whereIn('product_id', $deletableProductIds)->pluck('product_id'))
+                ->merge(DB::table('job_part_lines')->whereIn('product_id', $deletableProductIds)->pluck('product_id'))
+                ->merge(DB::table('reservations')->whereIn('product_id', $deletableProductIds)->pluck('product_id'))
+                ->merge(DB::table('customer_requests')->whereIn('product_id', $deletableProductIds)->where('is_demo', false)->pluck('product_id'))
+                ->merge(DB::table('stocktake_lines')->whereIn('product_id', $deletableProductIds)->pluck('product_id'))
+                ->merge(DB::table('stock_transfers')->whereIn('product_id', $deletableProductIds)->pluck('product_id'))
+                ->merge(DB::table('stock_transfers')->whereIn('destination_product_id', $deletableProductIds)->pluck('destination_product_id'))
+                ->unique();
+            $deletableProductIds = collect($deletableProductIds)->diff($stillReferenced)->values();
+        }
+        if ($deletableProductIds->isNotEmpty()) {
+            DB::table('products')->where('branch_id', $branchId)->whereIn('id', $deletableProductIds)->delete();
+        }
+
+        // remove demo categories/units only when unreferenced by remaining products.
+        $usedCategoryIds = DB::table('products')->where('branch_id', $branchId)->whereNotNull('category_id')->pluck('category_id');
+        DB::table('categories')->where('branch_id', $branchId)
+            ->where(function ($q) {
+                $q->whereIn('name', ['Engine Parts','Brakes','Suspension','Filters','Electrical','Transmission','Batteries','Lubricants'])
+                    ->orWhere('name', 'like', 'Demo %');
+            })->whereNotIn('id', $usedCategoryIds)->delete();
+        $usedUnitIds = DB::table('products')->where('branch_id', $branchId)->pluck('base_unit_id')
+            ->merge(DB::table('product_units')->where('branch_id', $branchId)->pluck('unit_id'))
+            ->merge(DB::table('sale_items')->where('branch_id', $branchId)->pluck('unit_id'))
+            ->merge(DB::table('stock_movements')->where('branch_id', $branchId)->pluck('unit_id'));
+        DB::table('units')->where('branch_id', $branchId)
+            ->where(function ($q) {
+                $q->whereIn('code', ['PCS','SET','BOX'])->orWhere('name', 'like', 'Demo %');
+            })->whereNotIn('id', $usedUnitIds)->delete();
+
+        DB::table('customer_requests')->where('branch_id', $branchId)->where('is_demo', true)->delete();
+        // remove demo loyalty rows for demo customers (demo-marked) before customer deletion
+        DB::table('loyalty_qualifications')->where('branch_id', $branchId)->whereIn('customer_id', $demoCustomerIds)->delete();
+        DB::table('loyalty_sale_events')->where('branch_id', $branchId)->whereIn('customer_id', $demoCustomerIds)->delete();
+        // only delete demo customers that have no remaining real (non-demo) references
+        $remainingCustomerIds = collect()
+            ->merge(DB::table('sales')->where('branch_id', $branchId)->whereNotNull('customer_id')->pluck('customer_id'))
+            ->merge(DB::table('customer_requests')->where('branch_id', $branchId)->whereNotNull('customer_id')->where('is_demo', false)->pluck('customer_id'))
+            ->merge(DB::table('service_jobs')->where('branch_id', $branchId)->whereNotNull('customer_id')->where('complaint', 'not like', 'Demo:%')->pluck('customer_id'))
+            ->merge(DB::table('loyalty_qualifications')->where('branch_id', $branchId)->whereNotNull('customer_id')->pluck('customer_id'))
+            ->merge(DB::table('loyalty_sale_events')->where('branch_id', $branchId)->whereNotNull('customer_id')->pluck('customer_id'));
+        if (\Illuminate\Support\Facades\Schema::hasTable('customer_deposits')) {
+            $remainingCustomerIds = $remainingCustomerIds
+                ->merge(DB::table('customer_deposits')->where('branch_id', $branchId)->whereNotNull('customer_id')->pluck('customer_id'));
+        }
+        $remainingCustomerIds = $remainingCustomerIds->unique()->all();
+        // detach demo customers only from demo-marked records that are being removed; keep real links intact
+        DB::table('sales')->where('branch_id', $branchId)->whereIn('customer_id', $demoCustomerIds)->whereIn('id', $demoSaleIds)->update(['customer_id' => null]);
+        DB::table('customer_requests')->where('branch_id', $branchId)->whereIn('customer_id', $demoCustomerIds)->where('is_demo', true)->update(['customer_id' => null]);
+        // demo jobs are deleted above; non-demo jobs keep their customer (and we will not delete that customer)
+        DB::table('customers')->where('branch_id', $branchId)
+            ->where(function ($q) use ($demoCustomerIds) {
+                $q->whereIn('id', $demoCustomerIds)->orWhere('name', 'like', 'Demo %');
+            })->whereNotIn('id', $remainingCustomerIds)->delete();
+
+        $demoAccountIds = DB::table('payment_accounts')
             ->where('branch_id', $branchId)
             ->where('is_demo', true)
-            ->delete();
+            ->pluck('id');
+        if ($demoAccountIds->isNotEmpty()) {
+            DB::table('expenses')->whereIn('payment_account_id', $demoAccountIds)->where('description', 'like', 'Demo %')->update(['payment_account_id' => null]);
+            DB::table('supplier_bill_payments')->whereIn('payment_account_id', $demoAccountIds)->where('reference', 'like', 'DEMO-%')->delete();
+            DB::table('payroll_payments')->whereIn('payment_account_id', $demoAccountIds)->where(function ($q) { $q->where('reference', 'like', 'DEMO-%')->orWhere('idempotency_key', 'like', 'demo-%'); })->delete();
+            $referenced = DB::table('money_movements')->whereIn('payment_account_id', $demoAccountIds)->pluck('payment_account_id')
+                ->merge(DB::table('expenses')->whereIn('payment_account_id', $demoAccountIds)->pluck('payment_account_id'))
+                ->merge(DB::table('supplier_bill_payments')->whereIn('payment_account_id', $demoAccountIds)->pluck('payment_account_id'))
+                ->merge(DB::table('payroll_payments')->whereIn('payment_account_id', $demoAccountIds)->pluck('payment_account_id'))
+                ->unique()->all();
+            $deletableAccounts = collect($demoAccountIds)->diff($referenced)->values();
+            if ($deletableAccounts->isNotEmpty()) {
+                DB::table('payment_accounts')->whereIn('id', $deletableAccounts)->delete();
+            }
+        }
 
         $demoUserIds = User::whereIn('email', array_values($this->demoEmails($branch)))->pluck('id');
         DB::table('report_exports')->whereIn('created_by', $demoUserIds)->delete();
-        DB::table('settings')->where('scope_type', 'branch')->where('scope_id', $branchId)->delete();
+        // remove only demo-set settings (registration_notes is demo-authored; do not touch other real settings)
+        DB::table('settings')->where('scope_type', 'branch')->where('scope_id', $branchId)
+            ->where('key', 'registration_notes')->delete();
         DB::table('branch_users')->where('branch_id', $branchId)->whereIn('user_id', $demoUserIds)->delete();
         User::whereIn('id', $demoUserIds)
             ->where('is_platform_admin', false)
