@@ -25,6 +25,12 @@ if [[ ! -f "$ENV_FILE" ]]; then
   exit 1
 fi
 
+# Kill any existing processes on ports 8000, 5173, 5174
+fuser -k 8000/tcp 2>/dev/null || true
+fuser -k 5173/tcp 2>/dev/null || true
+fuser -k 5174/tcp 2>/dev/null || true
+sleep 1
+
 cd "$BACKEND"
 php artisan config:clear --env=dashboard >/dev/null
 
