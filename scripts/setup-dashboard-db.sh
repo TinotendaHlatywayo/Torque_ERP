@@ -1,6 +1,21 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# 3. Check that nothing in either script can write to a database other than tms_erp_dashboard,
+# including when DB_* variables are already set in the terminal. Stop with an error if they differ.
+for var in DB_CONNECTION DB_HOST DB_PORT DB_DATABASE DB_USERNAME DB_PASSWORD; do
+  val="${!var:-}"
+  if [[ -n "$val" ]]; then
+    if [[ "$var" == "DB_DATABASE" && "$val" != "tms_erp_dashboard" ]]; then
+      echo "STOP: Terminal environment variable $var is set to '$val' (expected tms_erp_dashboard)." >&2
+      exit 1
+    elif [[ "$var" == "DB_CONNECTION" && "$val" != "mysql" ]]; then
+      echo "STOP: Terminal environment variable $var is set to '$val' (expected mysql)." >&2
+      exit 1
+    fi
+  fi
+done
+
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BACKEND="$ROOT/backend"
 ENV_FILE="$BACKEND/.env.dashboard"
@@ -57,6 +72,27 @@ else
   echo "Using existing $ENV_FILE (not modified)"
 fi
 
+# 2. Prompt for admin email and password (hidden input), without saving the password in any file.
+echo "== Admin Credentials for Seeding =="
+read -r -p "Admin Email [sadmin@tms.co.zw]: " ADMIN_EMAIL
+ADMIN_EMAIL="${ADMIN_EMAIL:-sadmin@tms.co.zw}"
+
+while true; do
+  read -s -p "Admin Password (hidden): " ADMIN_PASSWORD
+  echo
+  if [[ -n "$ADMIN_PASSWORD" ]]; then
+    read -s -p "Confirm Admin Password (hidden): " ADMIN_PASSWORD_CONFIRM
+    echo
+    if [[ "$ADMIN_PASSWORD" == "$ADMIN_PASSWORD_CONFIRM" ]]; then
+      break
+    else
+      echo "Passwords do not match. Please try again." >&2
+    fi
+  else
+    echo "Password cannot be empty. Please try again." >&2
+  fi
+done
+
 cd "$BACKEND"
 
 # Before any DB write: clear cached config and verify target.
@@ -74,9 +110,8 @@ if [[ "$DB_EXISTS" == "1" ]]; then
 fi
 echo "database_exists=${DB_EXISTS} table_count=${TABLE_COUNT}"
 
-# Verify Laravel resolves the intended connection (no DB writes). If DB does not exist yet, connect to information_schema for the actual-database check.
+# Verify Laravel resolves the intended connection (no DB writes).
 echo "== Laravel config (env=dashboard, no writes) =="
-php artisan config:clear --env=dashboard >/dev/null
 php artisan tinker --env=dashboard --execute='$c=config("database.connections.".config("database.default")); echo "driver=".config("database.default")." host=".($c["host"]??"")." port=".($c["port"]??"")." database=".($c["database"]??"")." username=".($c["username"]??"")." env=".app()->environment()."\n";'
 
 if [[ "$DB_EXISTS" == "1" ]]; then
@@ -114,7 +149,9 @@ fi
 
 php artisan key:generate --env=dashboard --force
 php artisan migrate --env=dashboard --force
-php artisan db:seed --env=dashboard --force
-php artisan demo:seed --env=dashboard
+
+# Pass prompted credentials via environment variables without saving to any file
+SEED_ADMIN_EMAIL="$ADMIN_EMAIL" SEED_ADMIN_PASSWORD="$ADMIN_PASSWORD" php artisan db:seed --env=dashboard --force
+SEED_ADMIN_EMAIL="$ADMIN_EMAIL" SEED_ADMIN_PASSWORD="$ADMIN_PASSWORD" php artisan demo:seed --env=dashboard
 
 echo "Done. tms_erp_dashboard is ready."
