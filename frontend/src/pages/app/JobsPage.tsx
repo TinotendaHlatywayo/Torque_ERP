@@ -483,7 +483,33 @@ export default function JobsPage() {
                           <Button onClick={() => completeMutation.mutate()} disabled={completeMutation.isPending}>Complete job</Button>
                         </>
                       )}
-                      {['draft', 'estimated', 'approved', 'in_progress'].includes(job.status) && (
+                      {(job.status === 'approved' || job.status === 'in_progress') && (job.part_lines?.length ?? 0) > 0 && (
+                        <div className="space-y-2">
+                          <Label htmlFor="waiting-part">Waiting for part</Label>
+                          <select id="waiting-part" className={selectClass} defaultValue="" onChange={async (event) => {
+                            if (!event.target.value) return
+                            setFeedback(null)
+                            try {
+                              await api.patch(`/api/branches/${branchId}/jobs/${selectedJobId}`, { status: 'waiting_for_parts', waiting_part_line_id: event.target.value })
+                              setFeedback({ type: 'success', text: 'Job marked as waiting for parts.' })
+                              await refresh()
+                            } catch (error) { reportError(error) }
+                          }}>
+                            <option value="">Select part</option>
+                            {(job.part_lines ?? []).map((line) => <option key={line.id} value={line.id}>{line.product?.name ?? line.product_id}</option>)}
+                          </select>
+                        </div>
+                      )}
+                      {job.status === 'waiting_for_parts' && (
+                        <div className="space-y-2">
+                          <p className="text-sm text-muted-foreground">Waiting for: {job.waiting_part?.product_name ?? 'selected part'}</p>
+                          <Button variant="outline" onClick={async () => {
+                            setFeedback(null)
+                            try { await api.patch(`/api/branches/${branchId}/jobs/${selectedJobId}`, { status: 'in_progress' }); setFeedback({ type: 'success', text: 'Job resumed.' }); await refresh() } catch (error) { reportError(error) }
+                          }} disabled={actionMutation.isPending}>Resume work</Button>
+                        </div>
+                      )}
+                      {['draft', 'estimated', 'approved', 'in_progress', 'waiting_for_parts'].includes(job.status) && (
                         <>
                           <Input aria-label="Cancellation reason" value={cancelReason} onChange={(event) => setCancelReason(event.target.value)} placeholder="Cancellation reason" />
                           <Button variant="outline" onClick={() => runAction('cancel', { reason: cancelReason || 'Cancelled from job card' })} disabled={actionMutation.isPending}>Cancel job</Button>

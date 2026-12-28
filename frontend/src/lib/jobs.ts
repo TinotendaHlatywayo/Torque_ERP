@@ -67,7 +67,9 @@ export type JobRecord = {
   vin: string | null
   complaint: string
   diagnosis: string | null
-  status: 'draft' | 'estimated' | 'approved' | 'in_progress' | 'completed' | 'cancelled'
+  status: 'draft' | 'estimated' | 'approved' | 'in_progress' | 'waiting_for_parts' | 'completed' | 'cancelled'
+  waiting_part_line_id: string | null
+  waiting_part: { id: string; product_name: string | null } | null
   previous_status: string | null
   estimate_minor: number
   approved_at: string | null

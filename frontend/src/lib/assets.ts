@@ -25,6 +25,7 @@ export type AssetRecord = {
   currency_code: string
   location: string
   custodian: string
+  next_service_due: string | null
   status: 'active' | 'disposed'
   source_type: string | null
   source_id: string | null

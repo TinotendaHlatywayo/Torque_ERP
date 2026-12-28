@@ -25,6 +25,8 @@ class UpdateJobRequest extends FormRequest
             'vin' => ['nullable', 'string', 'max:80'],
             'complaint' => ['sometimes', 'string'],
             'diagnosis' => ['nullable', 'string'],
+            'status' => ['sometimes', 'string', 'in:waiting_for_parts,in_progress'],
+            'waiting_part_line_id' => ['nullable', 'string', 'exists:job_part_lines,id'],
         ];
     }
 }

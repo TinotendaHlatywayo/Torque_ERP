@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\CheckoutController;
 use App\Http\Controllers\Api\CmsContentController;
 use App\Http\Controllers\Api\CmsSiteContentController;
 use App\Http\Controllers\Api\CustomerController;
+use App\Http\Controllers\Api\CustomerRequestController;
 use App\Http\Controllers\Api\DashboardMetricsController;
 use App\Http\Controllers\Api\DemoController;
 use App\Http\Controllers\Api\DisciplinaryRecordController;
@@ -205,6 +206,11 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
                 ->middleware('branch.permission:branch.sales.view');
             Route::get('/reservations', [ReservationController::class, 'index'])
                 ->middleware('branch.permission:branch.reservations.view');
+
+            Route::get('/customer-requests', [CustomerRequestController::class, 'index'])
+                ->middleware('branch.permission:branch.sales.view');
+            Route::post('/customer-requests', [CustomerRequestController::class, 'store'])
+                ->middleware('branch.permission:branch.sales.create');
             Route::post('/sales/{sale}/void', [SaleController::class, 'void'])
                 ->middleware('branch.permission:branch.sales.void');
             Route::get('/returns', [SaleController::class, 'returnsIndex'])

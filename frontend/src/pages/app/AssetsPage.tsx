@@ -31,6 +31,7 @@ const emptyCreate = {
   currency_code: 'USD',
   location: '',
   custodian: '',
+  next_service_due: '',
   source_type: '',
   source_id: '',
 }

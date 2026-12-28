@@ -44,6 +44,7 @@ class JobController extends Controller
             'creator:id,name',
             'approver:id,name',
             'invoice:id,sale_number,total_minor,payment_status',
+            'waitingPartLine.product:id,name,sku',
             'labourLines' => fn ($query) => $query->with('workshopService:id,code,name')->orderBy('created_at'),
             'partLines' => fn ($query) => $query->with(['product:id,name,sku', 'unit:id,code'])->orderBy('created_at'),
         ]);
@@ -180,6 +181,11 @@ class JobController extends Controller
             'complaint' => $job->complaint,
             'diagnosis' => $job->diagnosis,
             'status' => $job->status,
+            'waiting_part_line_id' => $job->waiting_part_line_id,
+            'waiting_part' => $job->relationLoaded('waitingPartLine') && $job->waitingPartLine ? [
+                'id' => $job->waitingPartLine->id,
+                'product_name' => $job->waitingPartLine->product?->name,
+            ] : null,
             'previous_status' => $job->previous_status,
             'estimate_minor' => $job->estimate_minor,
             'approved_at' => $job->approved_at?->toIso8601String(),

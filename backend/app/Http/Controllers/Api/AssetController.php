@@ -52,6 +52,7 @@ class AssetController extends Controller
             'currency_code' => ['required', 'string', 'size:3'],
             'location' => ['required', 'string', 'max:180'],
             'custodian' => ['required', 'string', 'max:180'],
+            'next_service_due' => ['nullable', 'date'],
             'source_type' => ['nullable', 'string', 'in:expense,supplier_bill,money_movement', 'required_with:source_id'],
             'source_id' => ['nullable', 'string', 'max:36', 'required_with:source_type'],
         ]);
@@ -186,6 +187,7 @@ class AssetController extends Controller
             'currency_code' => $asset->currency_code,
             'location' => $asset->location,
             'custodian' => $asset->custodian,
+            'next_service_due' => $asset->next_service_due?->toDateString(),
             'status' => $asset->status,
             'source_type' => $asset->source_type,
             'source_id' => $asset->source_id,

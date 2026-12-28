@@ -19,6 +19,8 @@ class ServiceJob extends Model
 
     public const STATUS_IN_PROGRESS = 'in_progress';
 
+    public const STATUS_WAITING_FOR_PARTS = 'waiting_for_parts';
+
     public const STATUS_COMPLETED = 'completed';
 
     public const STATUS_CANCELLED = 'cancelled';
@@ -36,6 +38,7 @@ class ServiceJob extends Model
         'complaint',
         'diagnosis',
         'status',
+        'waiting_part_line_id',
         'previous_status',
         'estimate_minor',
         'approved_at',
@@ -66,6 +69,7 @@ class ServiceJob extends Model
             self::STATUS_ESTIMATED,
             self::STATUS_APPROVED,
             self::STATUS_IN_PROGRESS,
+            self::STATUS_WAITING_FOR_PARTS,
             self::STATUS_COMPLETED,
             self::STATUS_CANCELLED,
         ];
@@ -109,5 +113,10 @@ class ServiceJob extends Model
     public function partLines(): HasMany
     {
         return $this->hasMany(JobPartLine::class, 'job_id');
+    }
+
+    public function waitingPartLine(): BelongsTo
+    {
+        return $this->belongsTo(JobPartLine::class, 'waiting_part_line_id');
     }
 }

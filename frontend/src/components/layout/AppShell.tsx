@@ -26,6 +26,7 @@ const baseNavItems = [
   { to: "/app/pos", label: "POS", end: false, icon: ShoppingCart },
   { to: "/app/sales", label: "Sales history", end: false, icon: Receipt },
   { to: "/app/reservations", label: "Online reservations", end: false, icon: CalendarClock },
+  { to: "/app/customer-requests", label: "Missed sales", end: false, icon: FileText },
   { to: "/app/sync", label: "Sync center", end: false, icon: RefreshCw },
   { to: "/app/users", label: "Users and roles", end: false, icon: UserCog },
   { to: "/app/employees", label: "Employees", end: false, icon: UserRound },

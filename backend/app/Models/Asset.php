@@ -30,6 +30,7 @@ class Asset extends Model
         'currency_code',
         'location',
         'custodian',
+        'next_service_due',
         'status',
         'source_type',
         'source_id',
@@ -43,6 +44,7 @@ class Asset extends Model
         'cost_minor' => 'integer',
         'disposal_proceeds_minor' => 'integer',
         'acquisition_date' => 'date',
+        'next_service_due' => 'date',
         'disposal_date' => 'date',
     ];
 

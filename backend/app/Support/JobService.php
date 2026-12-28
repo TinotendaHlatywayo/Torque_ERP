@@ -109,7 +109,7 @@ final class JobService
      */
     public function updateJob(ServiceJob $job, User $actor, array $data): ServiceJob
     {
-        $this->assertStatus($job, [ServiceJob::STATUS_DRAFT, ServiceJob::STATUS_ESTIMATED, ServiceJob::STATUS_IN_PROGRESS], 'update');
+        $this->assertStatus($job, [ServiceJob::STATUS_DRAFT, ServiceJob::STATUS_ESTIMATED, ServiceJob::STATUS_IN_PROGRESS, ServiceJob::STATUS_WAITING_FOR_PARTS], 'update');
         $this->assertBranchTechnician(Branch::findOrFail($job->branch_id), $data['technician_id'] ?? null);
 
         $before = $this->jobSnapshot($job);
@@ -121,6 +121,10 @@ final class JobService
                     ? $this->nullableString($data[$field])
                     : $data[$field];
             }
+        }
+
+        if (array_key_exists('status', $data) && $data['status'] !== null) {
+            $this->transitionStatus($job, (string) $data['status'], $data['waiting_part_line_id'] ?? null, $changes);
         }
 
         $job->update($changes);
@@ -383,7 +387,7 @@ final class JobService
 
     public function cancel(ServiceJob $job, User $actor, ?string $reason): ServiceJob
     {
-        $this->assertStatus($job, [ServiceJob::STATUS_DRAFT, ServiceJob::STATUS_ESTIMATED, ServiceJob::STATUS_APPROVED, ServiceJob::STATUS_IN_PROGRESS], 'cancel');
+        $this->assertStatus($job, [ServiceJob::STATUS_DRAFT, ServiceJob::STATUS_ESTIMATED, ServiceJob::STATUS_APPROVED, ServiceJob::STATUS_IN_PROGRESS, ServiceJob::STATUS_WAITING_FOR_PARTS], 'cancel');
 
         $before = $this->jobSnapshot($job);
         $job->update([
@@ -454,6 +458,38 @@ final class JobService
         ], $job->branch_id, $actor);
 
         return $job->refresh();
+    }
+
+    /**
+     * @param  array<string, mixed>  $changes
+     */
+    private function transitionStatus(ServiceJob $job, string $status, mixed $waitingPartLineId, array &$changes): void
+    {
+        if ($status === ServiceJob::STATUS_WAITING_FOR_PARTS) {
+            $this->assertStatus($job, [ServiceJob::STATUS_APPROVED, ServiceJob::STATUS_IN_PROGRESS], 'mark as waiting for parts');
+
+            $partLineId = is_string($waitingPartLineId) && trim($waitingPartLineId) !== '' ? $waitingPartLineId : null;
+            throw_unless($partLineId !== null, ValidationException::withMessages([
+                'waiting_part_line_id' => 'Select the part the job is waiting for.',
+            ]));
+
+            $partLine = JobPartLine::where('job_id', $job->id)->whereKey($partLineId)->first();
+            throw_unless($partLine, ValidationException::withMessages([
+                'waiting_part_line_id' => 'The selected part line must belong to this job.',
+            ]));
+
+            $changes['status'] = ServiceJob::STATUS_WAITING_FOR_PARTS;
+            $changes['waiting_part_line_id'] = $partLine->id;
+
+            return;
+        }
+
+        if ($status === ServiceJob::STATUS_IN_PROGRESS) {
+            $this->assertStatus($job, [ServiceJob::STATUS_WAITING_FOR_PARTS], 'resume');
+
+            $changes['status'] = ServiceJob::STATUS_IN_PROGRESS;
+            $changes['waiting_part_line_id'] = null;
+        }
     }
 
     /**

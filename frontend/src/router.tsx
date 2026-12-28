@@ -35,6 +35,7 @@ const ReceiptPage = lazy(() => import("./pages/app/ReceiptPage"))
 const SalesHistoryPage = lazy(() => import("./pages/app/SalesHistoryPage"))
 const SyncCenterPage = lazy(() => import("./pages/app/SyncCenterPage"))
 const ReservationsPage = lazy(() => import("./pages/app/ReservationsPage"))
+const CustomerRequestsPage = lazy(() => import("./pages/app/CustomerRequestsPage"))
 const UsersPage = lazy(() => import("./pages/app/UsersPage"))
 const EmployeesPage = lazy(() => import("./pages/app/EmployeesPage"))
 const HrRecordsPage = lazy(() => import("./pages/app/HrRecordsPage"))
@@ -241,6 +242,10 @@ export const router = createBrowserRouter([
   {
     path: "/app/reservations",
     element: protectedPage(<ReservationsPage />),
+  },
+  {
+    path: "/app/customer-requests",
+    element: protectedPage(<CustomerRequestsPage />),
   },
   {
     path: "/app/sync",
