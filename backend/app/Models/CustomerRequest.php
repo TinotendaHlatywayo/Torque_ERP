@@ -27,6 +27,7 @@ class CustomerRequest extends Model
         'quantity',
         'notes',
         'status',
+        'is_demo',
         'requested_at',
         'actor_id',
     ];
@@ -34,6 +35,7 @@ class CustomerRequest extends Model
     protected $casts = [
         'quantity' => 'decimal:4',
         'was_in_stock' => 'boolean',
+        'is_demo' => 'boolean',
         'requested_at' => 'datetime',
     ];
 

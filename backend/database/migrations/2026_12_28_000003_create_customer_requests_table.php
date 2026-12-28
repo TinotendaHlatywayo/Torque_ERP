@@ -20,6 +20,7 @@ return new class extends Migration
             $table->decimal('quantity', 18, 4)->default(1);
             $table->text('notes')->nullable();
             $table->string('status', 24)->default('open');
+            $table->boolean('is_demo')->default(false);
             $table->timestamp('requested_at');
             $table->foreignId('actor_id')->nullable()->constrained('users')->cascadeOnUpdate()->nullOnDelete();
             $table->timestamps();
