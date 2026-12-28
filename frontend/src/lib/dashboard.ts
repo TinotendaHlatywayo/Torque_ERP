@@ -71,6 +71,7 @@ export type CashForecast = {
 
 export type FinanceMetrics = {
   as_of: string
+  opening_balance_minor: number
   money_in_minor: number
   money_out_minor: number
   invoiced_revenue_minor: number

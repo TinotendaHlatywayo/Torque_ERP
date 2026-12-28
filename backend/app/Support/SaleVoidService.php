@@ -3,8 +3,12 @@
 namespace App\Support;
 
 use App\Models\Branch;
+use App\Models\MoneyMovement;
+use App\Models\PaymentAccount;
 use App\Models\Sale;
 use App\Models\User;
+use App\Support\MoneyMovementService;
+use App\Support\PaymentAccountResolver;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
@@ -14,6 +18,7 @@ final class SaleVoidService
     public function __construct(
         private readonly StockLedger $stockLedger,
         private readonly AuditLogger $audit,
+        private readonly MoneyMovementService $movements,
     ) {}
 
     public function void(Branch $branch, Sale $sale, User $actor, string $reason, string $idempotencyKey): Sale
@@ -74,6 +79,23 @@ final class SaleVoidService
                 'void_reason' => $reason,
             ]);
 
+            if ((int) $sale->paid_minor > 0) {
+                $account = $this->voidRefundAccount($branch, $sale);
+                $this->movements->postMovement(
+                    $branch,
+                    $account,
+                    'sale_void_refund',
+                    (int) $sale->paid_minor,
+                    (string) $sale->currency_code,
+                    (string) $sale->sale_number,
+                    'Void refund for sale '.$sale->sale_number,
+                    'sale_void',
+                    (string) $sale->id,
+                    $actor,
+                    'void:'.$sale->id,
+                );
+            }
+
             $this->audit->log(
                 'sale.voided',
                 $sale->refresh(),
@@ -88,5 +110,19 @@ final class SaleVoidService
 
             return $sale->load(['customer', 'items', 'payments', 'receipt']);
         }, 3);
+    }
+
+    private function voidRefundAccount(Branch $branch, Sale $sale): PaymentAccount
+    {
+        $accountId = MoneyMovement::where('branch_id', $branch->id)
+            ->where('source', 'sale_payment')
+            ->where('source_id', (string) $sale->id)
+            ->value('payment_account_id');
+
+        if ($accountId === null) {
+            throw new \RuntimeException('No sale payment account is recorded for this sale; a void reversal cannot be posted.');
+        }
+
+        return PaymentAccount::findOrFail($accountId);
     }
 }

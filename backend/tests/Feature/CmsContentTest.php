@@ -175,7 +175,7 @@ class CmsContentTest extends TestCase
         $response = $this->getJson('/api/public/site')->assertOk();
 
         foreach (CmsSiteContent::imageDefaults() as $key => $default) {
-            $response->assertJsonPath("content.images.$key.url", url($default['url']))
+            $response->assertJsonPath("content.images.$key.url", $default['url'])
                 ->assertJsonPath("content.images.$key.alt", $default['alt']);
         }
     }

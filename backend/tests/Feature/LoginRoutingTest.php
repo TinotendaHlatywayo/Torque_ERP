@@ -34,7 +34,7 @@ class LoginRoutingTest extends TestCase
         $this->assertSame('/platform', $platformMe['default_destination']);
         $this->assertContains('TMS-01', array_column($platformMe['branches'], 'code'));
         $this->assertContains('TMS-02', array_column($platformMe['branches'], 'code'));
-        $this->assertCount(2, $platformMe['branches']);
+        $this->assertCount(count(config('seeding.branches')), $platformMe['branches']);
 
         $this->postJson('/logout')->assertNoContent();
         $this->app['auth']->forgetGuards();

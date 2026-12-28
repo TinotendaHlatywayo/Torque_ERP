@@ -419,7 +419,8 @@ class PhaseSevenIntegrationAcceptanceTest extends TestCase
         $this->assertSame(1, Sale::count());
         $this->assertSame(100, Sale::findOrFail($saleId)->discount_minor);
         $this->assertSame(0, Expense::count());
-        $this->assertSame(0, MoneyMovement::count());
+        $this->assertSame(1, MoneyMovement::count());
+        $this->assertSame('sale_payment', MoneyMovement::first()->movement_type);
 
         $saleItem = $sale->items()->firstOrFail();
         $returnPayload = [
@@ -486,7 +487,7 @@ class PhaseSevenIntegrationAcceptanceTest extends TestCase
         $this->assertSame(1900, $dashboard['finance_metrics']['money_in_minor']);
         $this->assertSame(0, $dashboard['finance_metrics']['expenses_incurred_minor']);
         $this->assertSame(1900, $dashboard['finance_metrics']['profit_basis_minor']);
-        $this->assertSame(0, $dashboard['finance_metrics']['cash_position_minor']);
+        $this->assertSame(1900, $dashboard['finance_metrics']['cash_position_minor']);
         $this->assertSame(1900, $dashboard['inventory_intelligence']['abc']['total_revenue_minor']);
         $this->assertSame(1, $dashboard['inventory_intelligence']['abc']['summary']['C']['product_count']);
         $this->assertSame(0, $dashboard['inventory_intelligence']['reorder']['needs_reorder_count']);
@@ -498,7 +499,7 @@ class PhaseSevenIntegrationAcceptanceTest extends TestCase
         $this->assertFalse($dashboard['cash_forecast']['authoritative_finance_statement']);
         $this->assertSame(190, $dashboard['cash_forecast']['average_daily_inflow_minor']);
         $this->assertSame(0, $dashboard['cash_forecast']['average_daily_outflow_minor']);
-        $this->assertSame(950, $dashboard['cash_forecast']['forecast_cash_position_minor']);
+        $this->assertSame(2850, $dashboard['cash_forecast']['forecast_cash_position_minor']);
         $this->assertSame(0, $dashboard['cash_forecast']['cash_target_minor']);
 
         $saleMovements = StockMovement::where('branch_id', $this->branchA->id)

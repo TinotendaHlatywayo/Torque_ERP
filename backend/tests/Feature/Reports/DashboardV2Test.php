@@ -259,14 +259,14 @@ class DashboardV2Test extends TestCase
         $this->assertFalse($data['authoritative_finance_statement']);
         $this->assertNotEmpty($data['assumptions']);
         $this->assertStringContainsString('straight-line', implode(' ', $data['assumptions']));
-        $this->assertSame(4000, $data['beginning_cash_minor']);
+        $this->assertSame(9000, $data['beginning_cash_minor']);
         $this->assertSame(1000, $data['average_daily_inflow_minor']);
         $this->assertSame(100, $data['average_daily_outflow_minor']);
         $this->assertSame(5000, $data['projected_inflow_minor']);
         $this->assertSame(500, $data['projected_outflow_minor']);
         $this->assertSame(2000, $data['known_bills_due_minor']);
         $this->assertSame(2500, $data['cash_target_minor']);
-        $this->assertSame(6500, $data['forecast_cash_position_minor']);
+        $this->assertSame(11500, $data['forecast_cash_position_minor']);
         $this->assertCount(5, $data['series']);
         $this->assertSame('PASS', $data['data_quality']['status']);
     }

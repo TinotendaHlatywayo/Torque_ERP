@@ -905,11 +905,11 @@ class DemoController extends Controller
     private function seedFinance(Branch $branch, User $actor): array
     {
         $cash = PaymentAccount::firstOrCreate(
-            ['branch_id' => $branch->id, 'name' => 'Demo Cash Drawer'],
+            ['branch_id' => $branch->id, 'name' => 'Cash Drawer'],
             ['type' => 'cash', 'currency_code' => $branch->currency_code, 'is_active' => true],
         );
         $bank = PaymentAccount::firstOrCreate(
-            ['branch_id' => $branch->id, 'name' => 'Demo Bank Account'],
+            ['branch_id' => $branch->id, 'name' => 'Bank Account'],
             ['type' => 'bank', 'currency_code' => $branch->currency_code, 'is_active' => true],
         );
 
@@ -1484,7 +1484,7 @@ class DemoController extends Controller
                 ->where('idempotency_key', 'demo-payroll-payment:'.$run->id)
                 ->exists()) {
                 $payments->allocate($branch, $run, PaymentAccount::where('branch_id', $branch->id)
-                    ->where('name', 'Demo Bank Account')
+                    ->where('name', 'Bank Account')
                     ->firstOrFail(), [
                         'amount_minor' => min($run->net_minor, 100000),
                         'paid_at' => now()->toDateTimeString(),

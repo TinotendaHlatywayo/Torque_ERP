@@ -12,6 +12,7 @@ use App\Models\Receipt;
 use App\Models\Sale;
 use App\Models\SaleItem;
 use App\Models\User;
+use App\Support\PaymentAccountResolver;
 use App\Support\Pricing\PriceLine;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -26,6 +27,7 @@ final class CheckoutService
         private readonly StockLedger $stockLedger,
         private readonly DocumentNumberService $documentNumbers,
         private readonly AuditLogger $audit,
+        private readonly MoneyMovementService $movements,
     ) {}
 
     /**
@@ -233,7 +235,7 @@ final class CheckoutService
                 }
 
                 foreach ($payments as $payment) {
-                    Payment::create([
+                    $recordedPayment = Payment::create([
                         'branch_id' => $branch->id,
                         'sale_id' => $sale->id,
                         'method' => $payment['method'],
@@ -243,6 +245,27 @@ final class CheckoutService
                         'status' => 'recorded',
                         'actor_id' => $actor->id,
                     ]);
+
+                    $account = PaymentAccountResolver::resolve(
+                        $branch,
+                        $payment['currency_code'],
+                        $payment['method'],
+                        $payment['payment_account_id'] ?? null,
+                    );
+
+                    $this->movements->postMovement(
+                        $branch,
+                        $account,
+                        'sale_payment',
+                        $payment['amount_minor'],
+                        $payment['currency_code'],
+                        $payment['reference'] ?? null,
+                        'Sale payment for '.$sale->sale_number,
+                        'sale_payment',
+                        (string) $sale->id,
+                        $actor,
+                        'sale:'.$sale->id.':'.$recordedPayment->id,
+                    );
                 }
 
                 $receiptNumber = $this->documentNumbers->allocate($branch, 'receipt');
@@ -351,8 +374,9 @@ final class CheckoutService
                 'method' => (string) ($payment['method'] ?? ''),
                 'amount_minor' => (int) ($payment['amount_minor'] ?? 0),
                 'currency_code' => (string) ($payment['currency_code'] ?? ''),
-                'reference' => isset($payment['reference']) && is_string($payment['reference']) ? trim($payment['reference']) : null,
-            ];
+                    'reference' => isset($payment['reference']) && is_string($payment['reference']) ? trim($payment['reference']) : null,
+                    'payment_account_id' => isset($payment['payment_account_id']) && is_string($payment['payment_account_id']) ? trim($payment['payment_account_id']) : null,
+                ];
         }
 
         return $normalized;

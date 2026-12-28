@@ -33,8 +33,8 @@ class DemoDataSeedingTest extends TestCase
 
         $this->assertSame('TMS Rusape Main Branch', $branch->name);
         $this->assertSame('TMS Mutare Main Branch', $mutare->name);
-        $this->assertSame(2, Branch::where('code', 'not like', 'DEMO-DST-%')->count());
-        $this->assertNull(Branch::where('code', 'TMS-03')->first());
+        $this->assertSame(count(config('seeding.branches')), Branch::where('code', 'not like', 'DEMO-DST-%')->count());
+        $this->assertNotNull(Branch::where('code', 'TMS-03')->first());
         $this->assertSame(36, Product::where('branch_id', $branch->id)->count());
         $this->assertSame(36, StockLevel::where('branch_id', $branch->id)->count());
         $this->assertSame(36, Product::where('branch_id', $mutare->id)->count());
@@ -58,6 +58,6 @@ class DemoDataSeedingTest extends TestCase
 
         $this->assertContains('TMS-01', array_column($me['branches'], 'code'));
         $this->assertContains('TMS-02', array_column($me['branches'], 'code'));
-        $this->assertCount(2, $me['branches']);
+        $this->assertCount(count(config('seeding.branches')), $me['branches']);
     }
 }

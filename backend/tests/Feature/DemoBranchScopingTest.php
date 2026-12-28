@@ -61,7 +61,7 @@ class DemoBranchScopingTest extends TestCase
         $rusape = Branch::where('code', 'TMS-01')->firstOrFail();
         $mutare = Branch::where('code', 'TMS-02')->firstOrFail();
 
-        $this->assertSame(2, Branch::where('code', 'not like', 'DEMO-DST-%')->count());
+        $this->assertSame(count(config('seeding.branches')), Branch::where('code', 'not like', 'DEMO-DST-%')->count());
         $this->assertSame(36, Product::where('branch_id', $rusape->id)->count());
         $this->assertSame(36, Product::where('branch_id', $mutare->id)->count());
         $this->assertNotNull(Branch::where('code', 'DEMO-DST-TMS-01')->first());

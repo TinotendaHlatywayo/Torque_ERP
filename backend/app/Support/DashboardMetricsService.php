@@ -323,13 +323,14 @@ final class DashboardMetricsService
         $manualInQuery = MoneyMovement::query()
             ->where('branch_id', $branch->id)
             ->where('direction', 'in')
-            ->whereNotIn('source', ['receivable_collection'])
+            ->whereNotIn('source', ['receivable_collection', 'sale_payment'])
+            ->whereNotIn('movement_type', ['transfer_in', 'adjustment_in', 'opening'])
             ->whereBetween('created_at', [$from, $to]);
         $manualInMinor = (int) (clone $manualInQuery)->sum('amount_minor');
         $cashOutQuery = MoneyMovement::query()
             ->where('branch_id', $branch->id)
             ->where('direction', 'out')
-            ->whereNotIn('movement_type', ['transfer_out'])
+            ->whereNotIn('movement_type', ['transfer_out', 'adjustment_out'])
             ->whereBetween('created_at', [$from, $to]);
         $outMinor = (int) (clone $cashOutQuery)->sum('amount_minor');
         $cashEventCount = $cashSaleEvents
@@ -403,8 +404,8 @@ final class DashboardMetricsService
             'horizon_days' => $horizonDays,
             'assumptions' => [
                 "Opening cash is FinanceMetricsService cash position ({$beginningCash} minor units) at the as-of date.",
-                "Average daily inflow = (non-voided sales paid_minor in the last {$historyDays} days + manual money-in excluding receivable collections) / {$historyDays}. Collections are counted through sale paid_minor only.",
-                "Average daily outflow = money movements out excluding transfer_out in the last {$historyDays} days / {$historyDays}.",
+                "Average daily inflow = (non-voided sales paid_minor in the last {$historyDays} days + manual money-in excluding receivable collections, sale payments, opening balances and one-off adjustments) / {$historyDays}. Collections and sale payments are counted through sale paid_minor only.",
+                "Average daily outflow = money movements out excluding transfers and one-off adjustments in the last {$historyDays} days / {$historyDays}.",
                 'Projection is a straight-line extrapolation: no seasonality, growth, FX conversion or payment-timing model is applied.',
                 "Unpaid supplier bills due within the {$horizonDays}-day horizon ({$knownBillsDueMinor} minor units) are deducted once at the start of the forecast.",
                 'Cash target is an illustrative liquidity requirement: all unpaid bills to pay plus incurred expenses without a paid date. It is not a budget or approved finance statement.',

@@ -173,8 +173,8 @@ class FinancialReconciliationTest extends TestCase
         $this->assertSame(2400, $metrics['money_in_minor']);
         // Money out: supplier payment 1000 + paid expense 700 = 1700.
         $this->assertSame(1700, $metrics['money_out_minor']);
-        // Cash position = money in movements - money out movements = 0 - 1700 = -1700 (sale payments do not create movements).
-        $this->assertSame(-1300, $metrics['cash_position_minor']);
+        // Cash position = sale payment movements 2000 + collection movement 400 - money out 1700 = 700.
+        $this->assertSame(700, $metrics['cash_position_minor']);
         // Money owed to us = 600 (credit sale outstanding).
         $this->assertSame(600, $metrics['money_owed_to_us_minor']);
         // Bills to pay = 2000 outstanding.

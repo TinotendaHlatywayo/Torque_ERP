@@ -31,6 +31,7 @@ class CheckoutRequest extends FormRequest
             'payments.*.amount_minor' => ['required', 'integer', 'min:1'],
             'payments.*.currency_code' => ['required', 'string', 'size:3'],
             'payments.*.reference' => ['nullable', 'string', 'max:120'],
+            'payments.*.payment_account_id' => ['nullable', 'string'],
             'discount_override_reason' => ['nullable', 'string', 'max:500'],
             'due_date' => ['nullable', 'date'],
         ];

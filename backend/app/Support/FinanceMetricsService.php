@@ -19,10 +19,16 @@ final class FinanceMetricsService
 
         $manualMoneyIn = (int) MoneyMovement::where('branch_id', $branch->id)
             ->where('direction', 'in')
-            ->whereNotIn('source', ['receivable_collection'])
+            ->whereNotIn('source', ['receivable_collection', 'sale_payment'])
+            ->whereNotIn('movement_type', ['transfer_in', 'opening'])
             ->sum('amount_minor');
 
         $moneyIn += $manualMoneyIn;
+
+        $openingBalance = (int) MoneyMovement::where('branch_id', $branch->id)
+            ->where('direction', 'in')
+            ->where('movement_type', 'opening')
+            ->sum('amount_minor');
 
         $moneyOut = (int) MoneyMovement::where('branch_id', $branch->id)
             ->where('direction', 'out')
@@ -55,12 +61,11 @@ final class FinanceMetricsService
             ->selectRaw('COALESCE(SUM(stock_levels.quantity_on_hand * products.selling_price_minor), 0) as value')
             ->value('value');
 
-        $cashPosition = (int) MoneyMovement::where('branch_id', $branch->id)
-            ->selectRaw("COALESCE(SUM(CASE WHEN direction = 'in' THEN amount_minor ELSE -amount_minor END), 0) as net")
-            ->value('net');
+        $cashPosition = $openingBalance + $moneyIn - $moneyOut;
 
         return [
             'as_of' => $asOfDate,
+            'opening_balance_minor' => $openingBalance,
             'money_in_minor' => $moneyIn,
             'money_out_minor' => $moneyOut,
             'invoiced_revenue_minor' => $invoicedRevenue,

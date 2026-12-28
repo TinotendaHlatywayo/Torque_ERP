@@ -52,7 +52,7 @@ final class MoneyMovementService
             ]);
         }
 
-        $direction = in_array($movementType, ['adjustment_out', 'sale_return_refund'], true) ? 'out' : 'in';
+        $direction = in_array($movementType, ['adjustment_out', 'sale_return_refund', 'transfer_out', 'sale_void_refund'], true) ? 'out' : 'in';
         $reason = trim($reason);
 
         if ($reason === '') {
