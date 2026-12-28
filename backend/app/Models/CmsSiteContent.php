@@ -139,6 +139,7 @@ class CmsSiteContent extends Model
             'home_tile_4_alt' => 'Taziva Motor Spares tile 4',
             'home_part_fallback_alt' => 'Brake pad set fallback',
             'home_image_fallback_alt' => 'Shop interior fallback',
+            'home_globe_product_slugs' => '',
             'home_hero_image_alt' => 'Brake pads ready for collection',
             'about_image_alt' => 'Taziva Motor Spares team and workshop',
             'services_image_alt' => 'Motor spares and workshop support',

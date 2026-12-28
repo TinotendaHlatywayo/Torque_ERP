@@ -1174,6 +1174,14 @@ export default function AlbumCupola(props: AlbumCupolaProps) {
                 heroTexKey = ""
                 cropDirty = true
             }
+            const srcChanged = srcApplied !== p.srcKey
+            if (srcChanged) {
+                // Force a full repaint so labels/images never mix across rotations.
+                for (let k = 0; k < layerSrc.length; k++) layerSrc[k] = ""
+                heroTexKey = ""
+                cropDirty = true
+                diveQueuePos = 0
+            }
             wantKey.length = layers
             for (let k = 0; k < layers; k++) {
                 const src = p.srcs[k] || ""
@@ -1951,14 +1959,18 @@ export default function AlbumCupola(props: AlbumCupolaProps) {
         let tick = 0
         let slowFor = 0
         let fastFor = 0
+        let lastSrcKey = ''
         const syncGlobeOverlay = () => {
             if (rootRef.current) {
                 rootRef.current.dataset.globeMode = String(mode)
                 rootRef.current.dataset.globeHero = String(hero)
             }
+            const currentSrcKey = live.current.srcKey
+            const srcChanged = currentSrcKey !== lastSrcKey
+            if (srcChanged) lastSrcKey = currentSrcKey
             const overlayActive = mode === 2 && hero >= 0
             if (overlayActive) {
-                if (lastOverlayHeroRef.current !== hero) {
+                if (lastOverlayHeroRef.current !== hero || srcChanged) {
                     lastOverlayHeroRef.current = hero
                     const currentItems = itemsRef.current
                     const layerIdx = layerOf(hero)
@@ -1968,7 +1980,7 @@ export default function AlbumCupola(props: AlbumCupolaProps) {
                         if (globeOverlayTitleRef.current) globeOverlayTitleRef.current.textContent = nameOf(it) || ""
                         if (globeOverlayPriceRef.current) globeOverlayPriceRef.current.textContent = priceOf(it) || ""
                         const slug = slugOf(it)
-                        if (globeOverlayLinkRef.current && slug) globeOverlayLinkRef.current.href = `/shop/${slug}`
+                        if (globeOverlayLinkRef.current) globeOverlayLinkRef.current.href = slug ? `/shop/${slug}` : '/shop'
                     }
                 }
             } else if (lastOverlayHeroRef.current !== -1) {

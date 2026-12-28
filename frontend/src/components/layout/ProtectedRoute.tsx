@@ -28,11 +28,13 @@ export function ProtectedRoute({ children, platformOnly = false, platformPermiss
     return <Navigate to="/app" replace />
   }
 
-  if (platformOnly && !data.user.is_platform_admin) {
+  const hasPlatformAccess = Boolean(data.user.is_platform_admin) || (data.platform_permissions?.length ?? 0) > 0
+
+  if (platformOnly && !hasPlatformAccess) {
     return <Navigate to="/app" replace />
   }
 
-  if (platformPermission && !data.user.is_platform_admin) {
+  if (platformPermission && !data.user.is_platform_admin && !(data.platform_permissions ?? []).includes(platformPermission)) {
     return <Navigate to="/app" replace />
   }
 

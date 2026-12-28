@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { formatStorefrontMoney } from '@/lib/storefront'
-import { getPublicProducts, normalisePublicImageUrl, type ProductFamily } from '@/lib/publicApi'
+import { getPublicProducts, getPublicSite, normalisePublicImageUrl, type ProductFamily } from '@/lib/publicApi'
 
 export type CatalogueSlide = {
   name: string
@@ -48,7 +48,18 @@ const GLOBE_PRIORITY = [
   'Fuel Injector',
 ]
 
+function parseSelectedSlugs(value: unknown): string[] {
+  if (Array.isArray(value)) return value.map((v) => String(v).trim()).filter(Boolean)
+  if (typeof value !== 'string') return []
+  return value.split(/[\n,]+/).map((v) => v.trim()).filter(Boolean)
+}
+
 export function useRotatingCatalogue() {
+  const siteQuery = useQuery({
+    queryKey: ['public', 'site'],
+    queryFn: getPublicSite,
+    staleTime: 1000 * 60 * 5,
+  })
   const homeQuery = useQuery({
     queryKey: ['public', 'products', 'home'],
     queryFn: () => getPublicProducts({ per_page: 24, sort: 'newest' }),
@@ -63,41 +74,88 @@ export function useRotatingCatalogue() {
     staleTime: 1000 * 60 * 5,
   })
 
+  const selectedSlugs = useMemo(
+    () => parseSelectedSlugs(siteQuery.data?.content?.text?.home_globe_product_slugs),
+    [siteQuery.data],
+  )
+
   const { slides, globePool } = useMemo(() => {
     const families = [...(homeQuery.data?.data ?? []), ...(catalogQuery.data ?? [])]
-    const seen = new Set<string>()
-    const byName = new Map<string, CatalogueSlide>()
-    const items: CatalogueSlide[] = []
-
+    const seenFamily = new Set<string>()
+    const uniqueFamilies: ProductFamily[] = []
     for (const family of families) {
-      const image = normalisePublicImageUrl(family.image_url)
-      if (!image || seen.has(image)) continue
-      seen.add(image)
-      const slide: CatalogueSlide = {
-        name: family.family_name,
-        price: formatStorefrontMoney(family.from_price_value ?? 0, family.currency_code),
-        image,
-        slug: family.highlight_slug ?? family.variants[0]?.slug ?? '',
-      }
-      if (!byName.has(family.family_name)) byName.set(family.family_name, slide)
-      items.push(slide)
+      const key = String(family.family_key || family.family_name)
+      if (seenFamily.has(key)) continue
+      seenFamily.add(key)
+      uniqueFamilies.push(family)
     }
 
-    const curated = GLOBE_PRIORITY.map((name) => byName.get(name)).filter((item): item is CatalogueSlide => Boolean(item))
-    const curatedImages = new Set(curated.map((item) => item.image))
-    const rest = items.filter((item) => !curatedImages.has(item.image))
-    const pool = [...curated, ...rest].slice(0, Math.max(GLOBE_SLOTS * 2, curated.length))
+    const toSlide = (family: ProductFamily): CatalogueSlide | null => {
+      const image = normalisePublicImageUrl(family.image_url)
+      if (!image) return null
+      const variant = family.variants?.find((v) => v.slug === family.highlight_slug) ?? family.variants?.[0]
+      return {
+        name: family.family_name,
+        price: formatStorefrontMoney((variant?.price_value ?? family.from_price_value) ?? 0, family.currency_code),
+        image,
+        slug: variant?.slug ?? family.highlight_slug ?? '',
+      }
+    }
 
-    return { slides: [...curated, ...rest], globePool: pool }
-  }, [homeQuery.data, catalogQuery.data])
+    const byName = new Map<string, ProductFamily>()
+    const bySlug = new Map<string, ProductFamily>()
+    for (const family of uniqueFamilies) {
+      byName.set(family.family_name.toLowerCase(), family)
+      bySlug.set(String(family.family_key).toLowerCase(), family)
+      for (const v of family.variants ?? []) bySlug.set(v.slug.toLowerCase(), family)
+      if (family.highlight_slug) bySlug.set(family.highlight_slug.toLowerCase(), family)
+    }
+
+    const selectedFamilies: ProductFamily[] = []
+    const selectedSeen = new Set<string>()
+    for (const raw of selectedSlugs) {
+      const key = raw.toLowerCase()
+      const match = bySlug.get(key) ?? byName.get(key)
+      if (!match) continue
+      const id = String(match.family_key || match.family_name)
+      if (selectedSeen.has(id)) continue
+      selectedSeen.add(id)
+      selectedFamilies.push(match)
+    }
+
+    const curated = GLOBE_PRIORITY.map((name) => byName.get(name.toLowerCase())).filter((item): item is ProductFamily => Boolean(item))
+    const curatedIds = new Set(curated.map((f) => String(f.family_key || f.family_name)))
+    const rest = uniqueFamilies.filter((f) => !curatedIds.has(String(f.family_key || f.family_name)))
+
+    const basePoolSource = selectedFamilies.length > 0 ? selectedFamilies : [...curated, ...rest]
+    const basePool = basePoolSource.map(toSlide).filter((s): s is CatalogueSlide => Boolean(s && s.image && s.slug))
+    // de-dupe by slug/image to keep labels/images aligned to a real product
+    const seenSlide = new Set<string>()
+    const globePool: CatalogueSlide[] = []
+    for (const s of basePool) {
+      const k = s.slug || s.image
+      if (seenSlide.has(k)) continue
+      seenSlide.add(k)
+      globePool.push(s)
+    }
+
+    const slideItems = [...curated, ...rest].map(toSlide).filter((s): s is CatalogueSlide => Boolean(s && s.image))
+    return { slides: slideItems, globePool }
+  }, [homeQuery.data, catalogQuery.data, selectedSlugs])
 
   const [globeOffset, setGlobeOffset] = useState(0)
   const [cardOffset, setCardOffset] = useState(0)
 
+  useEffect(() => { setGlobeOffset(0) }, [globePool.map((s) => s.slug).join('|')])
+
   useEffect(() => {
     if (globePool.length <= GLOBE_SLOTS) return
     const timer = window.setInterval(() => {
-      setGlobeOffset((value) => (value + GLOBE_SLOTS) % globePool.length)
+      setGlobeOffset((value) => {
+        const next = value + GLOBE_SLOTS
+        // finish the full pool before repeating
+        return next >= globePool.length ? 0 : next
+      })
     }, 9000)
     return () => window.clearInterval(timer)
   }, [globePool.length])
@@ -110,14 +168,16 @@ export function useRotatingCatalogue() {
     return () => window.clearInterval(timer)
   }, [slides.length])
 
-  const globePhotos = useMemo(
-    () =>
-      Array.from({ length: Math.min(GLOBE_SLOTS, globePool.length) }, (_, index) => {
-        const s = globePool[(globeOffset + index) % globePool.length]
-        return { src: s.image, name: s.name, price: s.price, slug: s.slug }
-      }),
-    [globePool, globeOffset],
-  )
+  const globePhotos = useMemo(() => {
+    if (globePool.length === 0) return []
+    const remaining = globePool.length - globeOffset
+    const count = Math.min(GLOBE_SLOTS, remaining > 0 ? remaining : globePool.length)
+    const start = remaining > 0 ? globeOffset : 0
+    return Array.from({ length: count }, (_, index) => {
+      const s = globePool[start + index]
+      return { src: s.image, name: s.name, price: s.price, slug: s.slug }
+    })
+  }, [globePool, globeOffset])
 
   const featured = useMemo(
     () =>
@@ -125,5 +185,5 @@ export function useRotatingCatalogue() {
     [slides, cardOffset],
   )
 
-  return { slides, globePhotos, featured, total: slides.length }
+  return { slides, globePhotos, featured, total: slides.length, allFamilies: [...(homeQuery.data?.data ?? []), ...(catalogQuery.data ?? [])] }
 }

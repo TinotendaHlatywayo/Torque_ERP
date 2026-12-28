@@ -46,8 +46,13 @@ export default function LoginPage() {
   const siteQuery = useQuery({ queryKey: ['public', 'site'], queryFn: getPublicSite, staleTime: 1000 * 60 * 5 })
   const siteText = (key: string, fallback: string) => siteQuery.data?.content.text[key] || fallback
   const redirect = searchParams.get("redirect")
+  const loginTitle = redirect?.startsWith('/platform')
+    ? 'Platform sign in | TMS'
+    : redirect?.startsWith('/app')
+      ? 'Workspace sign in | TMS'
+      : siteText('login_meta_title', 'Sign In | TMS')
   usePageMeta(
-    siteText('login_meta_title', 'Sign In | TMS'),
+    loginTitle,
     siteText('login_meta_description', 'Sign in to your TMS customer account, branch workspace or platform.'),
   )
 

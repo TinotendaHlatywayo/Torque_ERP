@@ -94,7 +94,7 @@ class DemoController extends Controller
         $branches = Branch::where('code', 'not like', 'DEMO-DST-%')->get()->values()->all();
 
         if ($branches === []) {
-            $definitions = array_slice(config('seeding.branches', []), 0, 2);
+            $definitions = config('seeding.branches', []);
             foreach ($definitions as $definition) {
                 $branch = Branch::create([
                     'platform_id' => $platform->id,
@@ -140,7 +140,7 @@ class DemoController extends Controller
         return response()->json([
             'success' => true,
             'branches_seeded' => $branchCount,
-            'message' => 'System demo data seeded across '.$branchCount.' branch'.($branchCount === 1 ? '' : 'es').', including catalogue and product images.',
+            'message' => 'System demo data seeded across '.$branchCount.' branch'.($branchCount === 1 ? '' : 'es').', including catalogue and product images. Each demo branch has its own data and admin account.',
         ]);
     }
 
@@ -257,11 +257,20 @@ class DemoController extends Controller
     public function wipe(): JsonResponse
     {
         $platform = Platform::first();
-        $branches = Branch::withTrashed()->get()->values()->all();
+        $allBranches = Branch::withTrashed()->where('code', 'not like', 'DEMO-DST-%')->get();
+        $createdIds = $this->demoCreatedBranchIds($platform);
+        $branchesToDelete = $createdIds !== []
+            ? $allBranches->whereIn('id', $createdIds)->values()->all()
+            : [];
+        $branchesToWipe = $allBranches->values()->all();
 
-        DB::transaction(function () use ($branches, $platform): void {
-            foreach ($branches as $branch) {
+        DB::transaction(function () use ($branchesToWipe, $branchesToDelete, $platform): void {
+            foreach ($branchesToWipe as $branch) {
                 $this->wipeBranch($branch);
+                $branch->forceFill(['demo_seeded_at' => null])->save();
+            }
+
+            foreach ($branchesToDelete as $branch) {
                 DB::table('branch_users')->where('branch_id', $branch->id)->delete();
                 DB::table('settings')->where('scope_type', 'branch')->where('scope_id', $branch->id)->delete();
                 Branch::withTrashed()->where('id', $branch->id)->forceDelete();
@@ -272,10 +281,14 @@ class DemoController extends Controller
 
         PublicSiteController::flushCache();
 
+        $deleted = count($branchesToDelete);
         return response()->json([
             'success' => true,
-            'branches_wiped' => count($branches),
-            'message' => 'System demo data wiped and all branches removed successfully.',
+            'branches_wiped' => count($branchesToWipe),
+            'branches_deleted' => $deleted,
+            'message' => $deleted > 0
+                ? 'System demo data wiped. Demo-created branches were removed; manually created branches were kept.'
+                : 'System demo data wiped across all branches. Branches were kept.',
         ]);
     }
 

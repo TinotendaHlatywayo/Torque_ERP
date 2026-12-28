@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useState } from "react"
+import { slugify } from "@/lib/utils"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate } from "react-router-dom"
 import { Button } from "@/components/ui/button"
@@ -11,6 +12,7 @@ import { apiErrorMessage } from "@/lib/apiErrors"
 import { storeBranchId } from "@/lib/branch"
 import {
   exportPlatformBranchReport,
+  fetchPlatformBranchDetails,
   fetchPlatformBranchReport,
   fetchPlatformBranches,
   impersonatePlatformBranch,
@@ -66,8 +68,48 @@ export default function BranchesPage() {
   const canManage = isAdmin || (meQuery.data?.platform_permissions.includes("platform.branches.manage") ?? false)
   const canViewReports = isAdmin || (meQuery.data?.platform_permissions.includes("platform.reports.view") ?? false)
 
-  const [form, setForm] = useState({ name: "", code: "", slug: "", timezone: "Africa/Harare", currency_code: "USD" })
+  const [form, setForm] = useState({
+    name: "",
+    code: "",
+    slug: "",
+    timezone: "Africa/Harare",
+    currency_code: "USD",
+    host: "",
+    registration_notes: "",
+    admin_name: "",
+    admin_email: "",
+    admin_password: "",
+  })
+  const [formTouched, setFormTouched] = useState<{code:boolean;slug:boolean}>({code:false, slug:false})
   const [showRegister, setShowRegister] = useState(false)
+
+  function nextBranchCode(existing: {code:string}[]) {
+    let max = 0
+    for (const b of existing) {
+      const m = String(b.code || '').match(/(\d+)/)
+      if (m) max = Math.max(max, parseInt(m[1], 10))
+    }
+    const n = max + 1
+    return `TMS-${String(n).padStart(2, '0')}`
+  }
+
+  function suggestBranchFields(name: string, existing: {code:string;slug:string}[]) {
+    const slug = slugify(name)
+    const code = nextBranchCode(existing)
+    return { slug, code }
+  }
+
+  useEffect(() => {
+    if (!showRegister) return
+    const existing = branchesQuery.data ?? []
+    setForm((prev) => {
+      const next = { ...prev }
+      if (!formTouched.code && !prev.code) next.code = nextBranchCode(existing)
+      if (!formTouched.slug && prev.name) next.slug = slugify(prev.name)
+      return next
+    })
+  }, [showRegister, branchesQuery.data, formTouched.code, formTouched.slug])
+
   const [search, setSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all")
   const [sort, setSort] = useState<"name" | "revenue" | "cash">("name")
@@ -82,6 +124,32 @@ export default function BranchesPage() {
     queryKey: ["platform", "branches"],
     queryFn: fetchPlatformBranches,
     enabled: canViewBranches,
+  })
+
+  const selectedBranchDetailsQuery = useQuery({
+    queryKey: ["platform", "branch-details", selectedBranchId],
+    queryFn: () => fetchPlatformBranchDetails(selectedBranchId as string),
+    enabled: canViewBranches && Boolean(selectedBranchId),
+  })
+
+  const selectedBranchUsersQuery = useQuery({
+    queryKey: ["platform", "branch-users", selectedBranchId],
+    queryFn: async () => {
+      const res = await api.get(`/api/branches/${selectedBranchId}/users`)
+      return (res.data?.data ?? []) as any[]
+    },
+    enabled: canManage && Boolean(selectedBranchId),
+  })
+
+  const seedBranchDemoMutation = useMutation({
+    mutationFn: (branchId: string) => api.post(`/api/platform/branches/${branchId}/demo/seed`),
+    onSuccess: (res: any) => { setNotice(res?.data?.message || 'Branch demo data seeded.'); refresh() },
+    onError: (err: unknown) => setError(apiErrorMessage(err, 'Could not seed demo data for this branch.')),
+  })
+  const wipeBranchDemoMutation = useMutation({
+    mutationFn: (branchId: string) => api.post(`/api/platform/branches/${branchId}/demo/wipe`),
+    onSuccess: (res: any) => { setNotice(res?.data?.message || 'Branch demo data wiped.'); refresh() },
+    onError: (err: unknown) => setError(apiErrorMessage(err, 'Could not wipe demo data for this branch.')),
   })
 
   const platformId = branchesQuery.data?.[0]?.platform_id
@@ -108,11 +176,13 @@ export default function BranchesPage() {
 
   const registerMutation = useMutation({
     mutationFn: registerPlatformBranch,
-    onSuccess: () => {
-      setForm({ name: "", code: "", slug: "", timezone: "Africa/Harare", currency_code: "USD" })
+    onSuccess: (data: any) => {
+      const admin = data?.admin
+      setForm({ name: "", code: "", slug: "", timezone: "Africa/Harare", currency_code: "USD", host: "", registration_notes: "", admin_name: "", admin_email: "", admin_password: "" })
+      setFormTouched({code:false, slug:false})
       setShowRegister(false)
       setError("")
-      setNotice("Branch registered and sent for approval.")
+      setNotice(admin?.email ? `Branch registered and sent for approval. Branch admin: ${admin.email}${admin.temporary_password ? ` (temporary password: ${admin.temporary_password})` : ''}.` : "Branch registered and sent for approval.")
       refresh()
     },
     onError: (err: unknown) => setError(apiErrorMessage(err, "Could not register the branch.")),
@@ -367,6 +437,7 @@ export default function BranchesPage() {
           <Card className="animate-fade-up border-brand-ink/10">
             <CardHeader>
               <CardTitle className="text-lg font-black">Register branch</CardTitle>
+              <p className="text-xs text-muted-foreground">Code/slug are auto-suggested (editable). Add a branch admin so they can sign in.</p>
             </CardHeader>
             <CardContent>
               <form
@@ -377,17 +448,20 @@ export default function BranchesPage() {
                   registerMutation.mutate({ ...form, platform_id: platformId })
                 }}
               >
-                <div className="space-y-2">
-                  <Label htmlFor="branch-name">Name</Label>
-                  <Input id="branch-name" className="min-h-11" required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} />
+                <div className="space-y-2 md:col-span-2">
+                  <Label htmlFor="branch-name">Branch name</Label>
+                  <Input id="branch-name" className="min-h-11" required value={form.name} onChange={(event) => {
+                    const name = event.target.value
+                    setForm((p) => ({ ...p, name, ...(formTouched.slug ? {} : { slug: slugify(name) }), ...(formTouched.code ? {} : (p.code ? {} : { code: nextBranchCode(branchesQuery.data ?? []) })) }))
+                  }} />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="branch-code">Code</Label>
-                  <Input id="branch-code" className="min-h-11" required value={form.code} onChange={(event) => setForm({ ...form, code: event.target.value.toUpperCase() })} />
+                  <Label htmlFor="branch-code">Code (auto)</Label>
+                  <Input id="branch-code" className="min-h-11" required value={form.code} onChange={(event) => { setFormTouched((p)=>({...p, code:true})); setForm({ ...form, code: event.target.value.toUpperCase() }) }} />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="branch-slug">Slug</Label>
-                  <Input id="branch-slug" className="min-h-11" required value={form.slug} onChange={(event) => setForm({ ...form, slug: event.target.value })} />
+                  <Label htmlFor="branch-slug">Slug (auto)</Label>
+                  <Input id="branch-slug" className="min-h-11" required value={form.slug} onChange={(event) => { setFormTouched((p)=>({...p, slug:true})); setForm({ ...form, slug: slugify(event.target.value) }) }} />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="branch-timezone">Timezone</Label>
@@ -396,6 +470,30 @@ export default function BranchesPage() {
                 <div className="space-y-2">
                   <Label htmlFor="branch-currency">Currency</Label>
                   <Input id="branch-currency" className="min-h-11" required maxLength={3} value={form.currency_code} onChange={(event) => setForm({ ...form, currency_code: event.target.value.toUpperCase() })} />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="branch-host">Host / domain (optional)</Label>
+                  <Input id="branch-host" className="min-h-11" value={form.host} onChange={(event) => setForm({ ...form, host: event.target.value })} placeholder="e.g. rusape.tazivamotorspares.co.zw" />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="branch-notes">Notes (optional)</Label>
+                  <Input id="branch-notes" className="min-h-11" value={form.registration_notes} onChange={(event) => setForm({ ...form, registration_notes: event.target.value })} placeholder="Location / contact notes" />
+                </div>
+                <div className="md:col-span-2 mt-2 border-t pt-4">
+                  <p className="text-sm font-bold text-foreground">Branch super admin (can sign in)</p>
+                  <p className="text-xs text-muted-foreground">These details create the branch administrator account for this branch.</p>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="admin-name">Admin full name</Label>
+                  <Input id="admin-name" className="min-h-11" value={form.admin_name} onChange={(event) => setForm({ ...form, admin_name: event.target.value })} placeholder="e.g. R. Moyo" />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="admin-email">Admin email (login)</Label>
+                  <Input id="admin-email" type="email" className="min-h-11" value={form.admin_email} onChange={(event) => setForm({ ...form, admin_email: event.target.value })} placeholder="admin@branch.tms.co.zw" />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="admin-password">Temporary password</Label>
+                  <Input id="admin-password" type="text" className="min-h-11" value={form.admin_password} onChange={(event) => setForm({ ...form, admin_password: event.target.value })} placeholder="Leave blank to auto-generate" />
                 </div>
                 <div className="flex items-end">
                   <Button type="submit" className="min-h-11 w-full bg-brand-green-deep text-white hover:bg-brand-green-deep/90" disabled={registerMutation.isPending}>
@@ -505,6 +603,7 @@ export default function BranchesPage() {
                                 {branch.name}
                               </button>
                               <p className="text-xs text-muted-foreground">{branch.code} · {branch.timezone}</p>
+                              <p className="mt-1 text-[11px] text-muted-foreground">{branch.active_users_count ?? 0} users · {branch.products_count ?? 0} products</p>
                             </td>
                             <td className="px-3 py-3">
                               <span className={statusClass(branch.status)}>{branch.status}</span>
@@ -548,20 +647,93 @@ export default function BranchesPage() {
                           {detailsOpen && (
                             <tr id={`branch-details-${branch.id}`}>
                               <td colSpan={7} className="bg-muted/30 px-4 py-4">
-                                <dl className="grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-4">
-                                  <div><dt className="font-bold uppercase tracking-wide text-muted-foreground">Platform</dt><dd className="mt-1 font-semibold">{branch.platform ?? "—"}</dd></div>
-                                  <div><dt className="font-bold uppercase tracking-wide text-muted-foreground">Slug</dt><dd className="mt-1 font-semibold">{branch.slug}</dd></div>
-                                  <div><dt className="font-bold uppercase tracking-wide text-muted-foreground">Currency</dt><dd className="mt-1 font-semibold">{branch.currency_code}</dd></div>
-                                  <div><dt className="font-bold uppercase tracking-wide text-muted-foreground">Host</dt><dd className="mt-1 font-semibold">{branch.host ?? "—"}</dd></div>
-                                  <div><dt className="font-bold uppercase tracking-wide text-muted-foreground">Approved</dt><dd className="mt-1 font-semibold">{formatDate(branch.approved_at)}</dd></div>
-                                  <div><dt className="font-bold uppercase tracking-wide text-muted-foreground">Approved by</dt><dd className="mt-1 font-semibold">{branch.approved_by ?? "—"}</dd></div>
-                                  <div><dt className="font-bold uppercase tracking-wide text-muted-foreground">Suspended by</dt><dd className="mt-1 font-semibold">{branch.suspended_by ?? "—"}</dd></div>
-                                  <div><dt className="font-bold uppercase tracking-wide text-muted-foreground">Created</dt><dd className="mt-1 font-semibold">{formatDate(branch.created_at)}</dd></div>
-                                  <div className="sm:col-span-2 lg:col-span-4">
-                                    <dt className="font-bold uppercase tracking-wide text-muted-foreground">Registration notes</dt>
-                                    <dd className="mt-1 font-semibold">{branch.registration_notes ?? "No registration notes recorded."}</dd>
+                                <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                                  <p className="text-sm font-bold text-foreground">Branch information & analytics</p>
+                                  <div className="flex flex-wrap gap-2">
+                                    {canManage && (
+                                      <>
+                                        <Button size="sm" variant="outline" disabled={seedBranchDemoMutation.isPending} onClick={() => seedBranchDemoMutation.mutate(branch.id)}>
+                                          {seedBranchDemoMutation.isPending ? 'Seeding...' : 'Seed demo for this branch'}
+                                        </Button>
+                                        <Button size="sm" variant="ghost" disabled={wipeBranchDemoMutation.isPending} onClick={() => wipeBranchDemoMutation.mutate(branch.id)}>
+                                          {wipeBranchDemoMutation.isPending ? 'Wiping...' : 'Wipe demo for this branch'}
+                                        </Button>
+                                      </>
+                                    )}
                                   </div>
-                                </dl>
+                                </div>
+
+                                {selectedBranchDetailsQuery.isLoading ? <p className="text-sm text-muted-foreground">Loading branch details...</p> : null}
+                                {selectedBranchDetailsQuery.isError ? <p className="text-sm text-destructive">Could not load branch details.</p> : null}
+
+                                {(() => {
+                                  const d = selectedBranchDetailsQuery.data?.details
+                                  const s = d?.stats
+                                  const financeRow = financeByBranch.get(branch.id)
+                                  const c = financeRow?.currency_code ?? branch.currency_code
+                                  const users = (d?.users?.length ? d.users : (selectedBranchUsersQuery.data ?? [])) as any[]
+                                  return (
+                                    <div className="space-y-4">
+                                      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                                        {[
+                                          ['Revenue (invoiced)', financeRow ? formatMoney(financeRow.invoiced_revenue_minor, c) : '—'],
+                                          ['Cash position', financeRow ? formatMoney(financeRow.cash_position_minor, c) : '—'],
+                                          ['Profit basis', financeRow ? formatMoney(financeRow.profit_basis_minor, c) : '—'],
+                                          ['Money in / out', financeRow ? `${formatMoney(financeRow.money_in_minor, c)} / ${formatMoney(financeRow.money_out_minor, c)}` : '—'],
+                                          ['Receivables', financeRow ? formatMoney(financeRow.money_owed_to_us_minor, c) : '—'],
+                                          ['Bills to pay', financeRow ? formatMoney(financeRow.bills_to_pay_minor, c) : '—'],
+                                          ['Inventory value', financeRow ? formatMoney(financeRow.inventory_value_minor, c) : (s ? formatMoney(s.inventory_value_minor, c) : '—')],
+                                          ['Products (active/total)', s ? `${s.products_active} / ${s.products_total}` : `${branch.active_products_count ?? 0} / ${branch.products_count ?? 0}`],
+                                          ['Sales count', s ? String(s.sales_count) : '—'],
+                                          ['Customers', s ? String(s.customers_count) : '—'],
+                                          ['Pending reservations', s ? String(s.pending_reservations) : '—'],
+                                          ['Last sale', s?.last_sale_at ? formatDate(s.last_sale_at) : '—'],
+                                        ].map(([label, value]) => (
+                                          <div key={String(label)} className="rounded-lg border bg-card p-3">
+                                            <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">{label}</p>
+                                            <p className="mt-1 text-sm font-bold text-foreground">{String(value)}</p>
+                                          </div>
+                                        ))}
+                                      </div>
+
+                                      <dl className="grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-4">
+                                        <div><dt className="font-bold uppercase tracking-wide text-muted-foreground">Platform</dt><dd className="mt-1 font-semibold">{branch.platform ?? "—"}</dd></div>
+                                        <div><dt className="font-bold uppercase tracking-wide text-muted-foreground">Code / Slug</dt><dd className="mt-1 font-semibold">{branch.code} · {branch.slug}</dd></div>
+                                        <div><dt className="font-bold uppercase tracking-wide text-muted-foreground">Currency / Timezone</dt><dd className="mt-1 font-semibold">{branch.currency_code} · {branch.timezone}</dd></div>
+                                        <div><dt className="font-bold uppercase tracking-wide text-muted-foreground">Host</dt><dd className="mt-1 font-semibold">{branch.host ?? "—"}</dd></div>
+                                        <div><dt className="font-bold uppercase tracking-wide text-muted-foreground">Approved</dt><dd className="mt-1 font-semibold">{formatDate(branch.approved_at)} {branch.approved_by ? `by ${branch.approved_by}` : ''}</dd></div>
+                                        <div><dt className="font-bold uppercase tracking-wide text-muted-foreground">Suspended</dt><dd className="mt-1 font-semibold">{branch.suspended_at ? `${formatDate(branch.suspended_at)}${branch.suspended_by ? ` by ${branch.suspended_by}` : ''}` : '—'}</dd></div>
+                                        <div><dt className="font-bold uppercase tracking-wide text-muted-foreground">Demo data</dt><dd className="mt-1 font-semibold">{branch.demo_seeded ? `Seeded ${formatDate(branch.demo_seeded_at ?? null)}` : 'Not seeded'}</dd></div>
+                                        <div><dt className="font-bold uppercase tracking-wide text-muted-foreground">Created</dt><dd className="mt-1 font-semibold">{formatDate(branch.created_at)}</dd></div>
+                                        <div className="sm:col-span-2 lg:col-span-4"><dt className="font-bold uppercase tracking-wide text-muted-foreground">Registration notes</dt><dd className="mt-1 font-semibold">{branch.registration_notes ?? "No registration notes recorded."}</dd></div>
+                                      </dl>
+
+                                      <div>
+                                        <p className="mb-2 text-xs font-bold uppercase tracking-wide text-muted-foreground">Branch users (can sign in / workspace access)</p>
+                                        {users.length === 0 ? <p className="text-sm text-muted-foreground">No users found for this branch.</p> : (
+                                          <div className="overflow-x-auto rounded-lg border bg-card">
+                                            <table className="min-w-[700px] w-full text-left text-xs">
+                                              <thead className="border-b bg-muted/30 text-muted-foreground">
+                                                <tr><th className="px-3 py-2">Name</th><th className="px-3 py-2">Email (login)</th><th className="px-3 py-2">Role</th><th className="px-3 py-2">Status</th><th className="px-3 py-2">Last login</th></tr>
+                                              </thead>
+                                              <tbody className="divide-y">
+                                                {users.map((u: any) => (
+                                                  <tr key={u.id || u.user_id}>
+                                                    <td className="px-3 py-2 font-semibold">{u.name ?? u.user?.name ?? '—'}</td>
+                                                    <td className="px-3 py-2">{u.email ?? u.user?.email ?? '—'}</td>
+                                                    <td className="px-3 py-2">{u.role ?? '—'}</td>
+                                                    <td className="px-3 py-2">{(u.is_active ?? true) ? 'Active' : 'Inactive'}</td>
+                                                    <td className="px-3 py-2">{u.last_login_at ? formatDate(u.last_login_at) : '—'}</td>
+                                                  </tr>
+                                                ))}
+                                              </tbody>
+                                            </table>
+                                          </div>
+                                        )}
+                                      </div>
+                                    </div>
+                                  )
+                                })()}
                               </td>
                             </tr>
                           )}

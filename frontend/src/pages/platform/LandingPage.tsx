@@ -189,7 +189,7 @@ export default function PlatformLandingPage() {
                     <Badge variant={demoSeeded ? "success" : "neutral"}>{demoSeeded ? "Seeded" : "Not seeded"}</Badge>
                   </div>
                   <p className="mt-1 max-w-2xl text-sm leading-relaxed text-brand-muted">
-                    Seed or wipe demo data for the whole system at once. When no branches exist, seeding creates the two demo branches (Rusape and Mutare); otherwise it populates every registered branch with demo data, catalogue and product images. Wiping clears demo data across all branches and removes any demo-created branches.
+                    Seed or wipe demo data for the whole system at once. When no branches exist, seeding creates the demo branches (Rusape, Mutare, Gweru) with different data per branch; otherwise it populates every registered branch with demo data, catalogue and product images. Wiping removes demo data and demo-created branches.
                   </p>
                 </div>
               </div>
@@ -267,7 +267,7 @@ export default function PlatformLandingPage() {
           open={confirmWipeOpen}
           onOpenChange={setConfirmWipeOpen}
           title="Wipe system demo data?"
-          description="This clears demo business data across every branch and removes branches that were created by demo seeding. Your platform administrator login and manually created branches stay intact."
+          description="This clears demo business data across every branch. Demo-created branches are removed; manually created branches and the platform administrator account stay intact."
           confirmLabel="Wipe demo data"
           destructive
           pending={wipeDemoMutation.isPending}

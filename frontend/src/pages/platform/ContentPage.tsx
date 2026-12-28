@@ -104,6 +104,9 @@ export default function ContentPage() {
   const [siteContent, setSiteContent] = useState<Record<string, string | null>>({})
   const [siteMeta, setSiteMeta] = useState<SiteContentResponse | null>(null)
   const [activeSitePage, setActiveSitePage] = useState("Global")
+  const [globeQuery, setGlobeQuery] = useState("")
+  const [globeOptions, setGlobeOptions] = useState<any[]>([])
+
   const [imageDefaults, setImageDefaults] = useState<Record<string, { url: string; alt: string }>>({})
   const [imageAltKeys, setImageAltKeys] = useState<Record<string, string>>({})
 
@@ -128,6 +131,20 @@ export default function ContentPage() {
   useEffect(() => {
     Promise.all([loadPages(), loadMedia(), loadSite()]).catch((reason: unknown) => setError(messageFrom(reason)))
   }, [])
+
+  useEffect(() => {
+    if (view !== 'site' || activeSitePage !== 'Home') return
+    let alive = true
+    ;(async () => {
+      try {
+        const res = await api.get('/api/public/products', { params: { per_page: 200, sort: 'name', q: globeQuery || undefined } })
+        if (alive) setGlobeOptions(res.data?.data ?? [])
+      } catch {
+        if (alive) setGlobeOptions([])
+      }
+    })()
+    return () => { alive = false }
+  }, [view, activeSitePage, globeQuery])
 
   async function selectPage(id: string) {
     setSelectedId(id)
@@ -364,10 +381,57 @@ export default function ContentPage() {
                   })}
                 </div>
               </section>}
+              {activeSitePage === 'Home' && <section className="space-y-4 rounded-lg border p-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm font-semibold">Homepage hero globe products</h3>
+                    <p className="text-xs text-muted-foreground">Choose which products appear in the 3D globe. Only selected products are shown, and the globe rotates through the full list before repeating. Leave empty to use the automatic selection.</p>
+                  </div>
+                  <div className="flex gap-2">
+                    <Button type="button" variant="outline" size="sm" onClick={() => {
+                      const all = globeOptions.flatMap((f:any) => (f.variants ?? []).map((v:any)=>v.slug)).filter(Boolean)
+                      setSiteContent((c)=>({...c, home_globe_product_slugs: all.join(',')}))
+                    }}>Select all</Button>
+                    <Button type="button" variant="ghost" size="sm" onClick={() => setSiteContent((c)=>({...c, home_globe_product_slugs: ''}))}>Clear</Button>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="globe-search">Find products</Label>
+                  <Input id="globe-search" value={globeQuery} onChange={(e)=>setGlobeQuery(e.target.value)} placeholder="Search product name..." />
+                </div>
+                {(() => {
+                  const selected = new Set(String(siteContent.home_globe_product_slugs || '').split(/[\n,]+/).map((s)=>s.trim()).filter(Boolean))
+                  const count = selected.size
+                  return <p className="text-xs font-semibold text-muted-foreground">{count} selected</p>
+                })()}
+                <div className="grid max-h-[360px] gap-2 overflow-auto pr-1 md:grid-cols-2">
+                  {globeOptions.map((family:any) => {
+                    const variants = (family.variants?.length ? family.variants : [{ slug: family.highlight_slug, name: family.family_name }]).filter((v:any)=>v?.slug)
+                    return <div key={family.family_key || family.family_name} className="rounded-md border p-3">
+                      <p className="mb-2 text-xs font-bold uppercase tracking-wide text-muted-foreground">{family.family_name}</p>
+                      <div className="space-y-1.5">
+                        {variants.map((v:any) => {
+                          const selected = String(siteContent.home_globe_product_slugs || '').split(/[\n,]+/).map((s)=>s.trim()).filter(Boolean)
+                          const checked = selected.includes(v.slug)
+                          return <label key={v.slug} className="flex items-center gap-2 text-sm">
+                            <input type="checkbox" checked={checked} onChange={() => {
+                              const next = new Set(selected)
+                              if (next.has(v.slug)) next.delete(v.slug); else next.add(v.slug)
+                              setSiteContent((c)=>({...c, home_globe_product_slugs: Array.from(next).join(',')}))
+                            }} />
+                            <span className="min-w-0 truncate">{v.name || family.family_name}</span>
+                          </label>
+                        })}
+                      </div>
+                    </div>
+                  })}
+                  {globeOptions.length === 0 && <p className="text-sm text-muted-foreground">No products found.</p>}
+                </div>
+              </section>}
               <section className="space-y-4">
                 <div><h3 className="text-sm font-semibold">Page text</h3><p className="text-xs text-muted-foreground">Every label on this page can be changed here.</p></div>
                 <div className="grid gap-4 md:grid-cols-2">
-                  {activeSiteGroup.fields.map((key) => <div key={key} className="space-y-2">
+                  {activeSiteGroup.fields.filter((key) => key !== 'home_globe_product_slugs').map((key) => <div key={key} className="space-y-2">
                     <Label htmlFor={`site-${key}`}>{humanLabel(key)}</Label>
                     {key.includes("_description") || key.endsWith("_body") || key.endsWith("_about") || key.endsWith("_intro") ? <textarea id={`site-${key}`} value={siteContent[key] || ""} onChange={(event) => setSiteContent((current) => ({ ...current, [key]: event.target.value }))} rows={3} maxLength={5000} className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" /> : <Input id={`site-${key}`} value={siteContent[key] || ""} onChange={(event) => setSiteContent((current) => ({ ...current, [key]: event.target.value }))} maxLength={5000} />}
                   </div>)}

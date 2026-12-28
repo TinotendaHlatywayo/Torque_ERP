@@ -237,8 +237,8 @@ export function FamilyTypeModal({ family, onClose }: { family: ProductFamily | n
                     aria-label={`View ${variant.name}`}
                   >
                     <ProductVisual
-                      src={variant.image_url || family.image_url}
-                      alt={variant.image_alt ?? variant.name}
+                      src={family.image_url || variant.image_url}
+                      alt={family.image_alt ?? family.family_name}
                       className="h-full border-0 bg-brand-surface"
                       imageClassName="p-1.5 object-contain"
                       meta={false}

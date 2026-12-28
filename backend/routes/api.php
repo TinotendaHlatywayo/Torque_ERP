@@ -623,6 +623,12 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
 
     Route::get('/platform/branches', [PlatformBranchController::class, 'index'])
         ->middleware('platform.permission:platform.branches.view');
+    Route::get('/platform/branches/{branch}', [PlatformBranchController::class, 'show'])
+        ->middleware('platform.permission:platform.branches.view');
+    Route::post('/platform/branches/{branch}/demo/seed', [DemoController::class, 'seedBranchEndpoint'])
+        ->middleware('platform.permission:platform.settings.manage');
+    Route::post('/platform/branches/{branch}/demo/wipe', [DemoController::class, 'wipeBranchEndpoint'])
+        ->middleware('platform.permission:platform.settings.manage');
     Route::post('/platform/branches', [PlatformBranchController::class, 'store'])
         ->middleware('platform.permission:platform.branches.manage');
     Route::patch('/platform/branches/{branch}', [PlatformBranchController::class, 'update'])

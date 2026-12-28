@@ -4,10 +4,20 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
+use App\Models\BranchUser;
 use App\Models\Platform;
+use App\Models\User;
+use App\Models\Product;
+use App\Models\Reservation;
+use App\Models\Sale;
+use App\Models\Customer;
+use App\Models\StockLevel;
 use App\Support\AuditLogger;
+use App\Support\Roles;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class PlatformBranchController extends Controller
@@ -20,13 +30,75 @@ class PlatformBranchController extends Controller
 
         $branches = Branch::query()
             ->with(['platform:id,name', 'approver:id,name', 'suspender:id,name'])
+            ->withCount([
+                'memberships as users_count',
+                'memberships as active_users_count' => fn ($q) => $q->where('is_active', true),
+            ])
             ->where('code', 'not like', 'DEMO-DST-%')
             ->when(is_string($status) && $status !== '', fn ($query) => $query->where('status', $status))
             ->orderBy('name')
             ->get();
 
+        $branchIds = $branches->pluck('id')->all();
+        $productCounts = Product::query()
+            ->selectRaw('branch_id, count(*) as total, sum(case when is_active = 1 then 1 else 0 end) as active_total')
+            ->whereIn('branch_id', $branchIds)
+            ->groupBy('branch_id')
+            ->get()
+            ->keyBy('branch_id');
+
         return response()->json([
-            'data' => $branches->map(fn (Branch $branch) => $this->payload($branch))->all(),
+            'data' => $branches->map(fn (Branch $branch) => $this->payload($branch, $productCounts->get($branch->id)))->all(),
+        ]);
+    }
+
+    public function show(Branch $branch): JsonResponse
+    {
+        $branch->load(['platform:id,name', 'approver:id,name', 'suspender:id,name', 'memberships.user']);
+        $productCounts = Product::query()
+            ->selectRaw('branch_id, count(*) as total, sum(case when is_active = 1 then 1 else 0 end) as active_total')
+            ->where('branch_id', $branch->id)
+            ->groupBy('branch_id')
+            ->first();
+
+        $users = $branch->memberships->map(function ($m) {
+            return [
+                'id' => $m->id,
+                'user_id' => $m->user_id,
+                'name' => $m->user?->name,
+                'email' => $m->user?->email,
+                'role' => $m->role,
+                'is_active' => (bool) $m->is_active,
+                'last_login_at' => $m->user?->last_login_at?->toIso8601String(),
+                'created_at' => $m->created_at?->toIso8601String(),
+            ];
+        })->values()->all();
+
+        $salesCount = Sale::where('branch_id', $branch->id)->count();
+        $customersCount = Customer::where('branch_id', $branch->id)->count();
+        $pendingReservations = Reservation::where('branch_id', $branch->id)->where('status', 'pending')->count();
+        $stockValue = (int) (StockLevel::query()
+            ->join('products', 'products.id', '=', 'stock_levels.product_id')
+            ->where('stock_levels.branch_id', $branch->id)
+            ->selectRaw('COALESCE(SUM(stock_levels.quantity * COALESCE(products.cost_minor, 0)),0) as v')
+            ->value('v') ?? 0);
+
+        $lastSale = Sale::where('branch_id', $branch->id)->latest('created_at')->first();
+
+        return response()->json([
+            'data' => $this->payload($branch, $productCounts),
+            'details' => [
+                'users' => $users,
+                'stats' => [
+                    'products_total' => (int) ($productCounts->total ?? 0),
+                    'products_active' => (int) ($productCounts->active_total ?? 0),
+                    'sales_count' => $salesCount,
+                    'customers_count' => $customersCount,
+                    'pending_reservations' => $pendingReservations,
+                    'inventory_value_minor' => $stockValue,
+                    'last_sale_at' => $lastSale?->created_at?->toIso8601String(),
+                ],
+            ],
         ]);
     }
 
@@ -35,12 +107,15 @@ class PlatformBranchController extends Controller
         $data = $request->validate([
             'platform_id' => ['required', 'string'],
             'name' => ['required', 'string', 'max:180'],
-            'code' => ['required', 'string', 'max:40'],
+            'code' => ['required', 'string', 'max:40', 'unique:branches,code'],
             'slug' => ['required', 'string', 'max:80', 'unique:branches,slug'],
             'host' => ['nullable', 'string', 'max:180', 'unique:branches,host'],
             'timezone' => ['required', 'string', 'max:64'],
             'currency_code' => ['required', 'string', 'size:3'],
             'registration_notes' => ['nullable', 'string', 'max:1000'],
+            'admin_name' => ['nullable', 'string', 'max:120'],
+            'admin_email' => ['nullable', 'email', 'max:190'],
+            'admin_password' => ['nullable', 'string', 'min:6', 'max:120'],
         ]);
 
         $platform = Platform::findOrFail($data['platform_id']);
@@ -56,7 +131,44 @@ class PlatformBranchController extends Controller
             'settings' => isset($data['registration_notes']) ? ['registration_notes' => $data['registration_notes']] : null,
         ]);
 
-        return response()->json(['data' => $this->payload($branch)], 201);
+        $adminPayload = null;
+        $adminEmail = trim((string) ($data['admin_email'] ?? ''));
+        if ($adminEmail !== '') {
+            $password = (string) ($data['admin_password'] ?? '');
+            $generated = false;
+            if ($password === '') {
+                $password = Str::password(12);
+                $generated = true;
+            }
+            $adminName = trim((string) ($data['admin_name'] ?? '')) ?: ('Branch Administrator - '.$branch->name);
+            $user = User::firstOrCreate(
+                ['email' => $adminEmail],
+                [
+                    'name' => $adminName,
+                    'password' => Hash::make($password),
+                    'is_active' => true,
+                    'is_platform_admin' => false,
+                ]
+            );
+            if ($user->wasRecentlyCreated === false) {
+                $user->forceFill(['name' => $adminName, 'is_active' => true])->save();
+                if (($data['admin_password'] ?? '') !== '') {
+                    $user->forceFill(['password' => Hash::make($password)])->save();
+                }
+            }
+            BranchUser::updateOrCreate(
+                ['branch_id' => $branch->id, 'user_id' => $user->id],
+                ['role' => Roles::ADMIN, 'is_active' => true]
+            );
+            $adminPayload = [
+                'id' => $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+                'temporary_password' => $generated ? $password : null,
+            ];
+        }
+
+        return response()->json(['data' => $this->payload($branch), 'admin' => $adminPayload], 201);
     }
 
     public function update(Request $request, Branch $branch): JsonResponse
@@ -183,7 +295,7 @@ class PlatformBranchController extends Controller
         return response()->json(['data' => $this->payload($branch->refresh())]);
     }
 
-    private function payload(Branch $branch): array
+    private function payload(Branch $branch, $productCounts = null): array
     {
         return [
             'id' => $branch->id,
@@ -206,6 +318,10 @@ class PlatformBranchController extends Controller
             'demo_seeded' => $branch->demo_seeded_at !== null,
             'demo_seeded_at' => $branch->demo_seeded_at?->toIso8601String(),
             'created_at' => $branch->created_at?->toIso8601String(),
+            'users_count' => (int) ($branch->users_count ?? $branch->memberships()->count()),
+            'active_users_count' => (int) ($branch->active_users_count ?? $branch->memberships()->where('is_active', true)->count()),
+            'products_count' => (int) ($productCounts->total ?? 0),
+            'active_products_count' => (int) ($productCounts->active_total ?? 0),
         ];
     }
 }

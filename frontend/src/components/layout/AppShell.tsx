@@ -211,11 +211,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 {returnMutation.isPending ? "Returning..." : "Back to platform"}
               </Button>
             ) : null}
-            {hasPlatformAccess ? (
-              <Link to="/platform" className="inline-flex min-h-11 items-center rounded-md px-3 text-sm font-bold text-brand-signal-deep hover:bg-brand-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-signal">
-                Platform
-              </Link>
-            ) : null}
+
             <div className="ml-4 flex items-center gap-3 border-l border-brand-line pl-4 sm:ml-8 sm:pl-6">
               <Button
                 type="button"

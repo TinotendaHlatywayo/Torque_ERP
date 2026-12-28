@@ -21,6 +21,18 @@ export type PlatformBranch = {
   demo_seeded?: boolean
   demo_seeded_at?: string | null
   created_at: string | null
+  users_count?: number
+  active_users_count?: number
+  products_count?: number
+  active_products_count?: number
+}
+
+export type PlatformBranchDetails = {
+  data: PlatformBranch
+  details: {
+    users: { id: string; user_id: string; name: string | null; email: string | null; role: string; is_active: boolean; last_login_at: string | null; created_at: string | null }[]
+    stats: { products_total: number; products_active: number; sales_count: number; customers_count: number; pending_reservations: number; inventory_value_minor: number; last_sale_at: string | null }
+  }
 }
 
 export type PlatformBranchFinance = {
@@ -71,11 +83,24 @@ export type RegisterBranchPayload = {
   currency_code: string
   host?: string
   registration_notes?: string
+  admin_name?: string
+  admin_email?: string
+  admin_password?: string
+}
+
+export type RegisteredBranchResponse = {
+  data: PlatformBranch
+  admin?: { id: string; name: string; email: string; temporary_password: string | null } | null
 }
 
 export async function fetchPlatformBranches(): Promise<PlatformBranch[]> {
   const response = await api.get<{ data: PlatformBranch[] }>("/api/platform/branches")
   return response.data.data
+}
+
+export async function fetchPlatformBranchDetails(branchId: string): Promise<PlatformBranchDetails> {
+  const response = await api.get<PlatformBranchDetails>(`/api/platform/branches/${branchId}`)
+  return response.data
 }
 
 export async function fetchPlatformBranchReport(platformId: string, asOf?: string): Promise<PlatformBranchReport> {
@@ -85,9 +110,9 @@ export async function fetchPlatformBranchReport(platformId: string, asOf?: strin
   return response.data
 }
 
-export async function registerPlatformBranch(payload: RegisterBranchPayload): Promise<PlatformBranch> {
-  const response = await api.post<{ data: PlatformBranch }>("/api/platform/branches", payload)
-  return response.data.data
+export async function registerPlatformBranch(payload: RegisterBranchPayload): Promise<RegisteredBranchResponse> {
+  const response = await api.post<RegisteredBranchResponse>("/api/platform/branches", payload)
+  return response.data
 }
 
 export async function updatePlatformBranchStatus(
