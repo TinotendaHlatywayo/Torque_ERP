@@ -47,6 +47,7 @@ export type Product = {
   base_unit: Pick<Unit, 'id' | 'code' | 'name' | 'symbol' | 'allow_decimal' | 'is_active'> | null
   selling_price_minor: number
   selling_price: string
+  unit_cost_minor: number | null
   currency_code: string
   track_stock: boolean
   is_active: boolean

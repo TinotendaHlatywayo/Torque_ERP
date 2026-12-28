@@ -50,6 +50,10 @@ class UpdateProductRequest extends FormRequest
             $merge['reorder_level'] = $this->input('reorder_level') === '' ? null : $this->input('reorder_level');
         }
 
+        if ($this->has('unit_cost_minor') && is_string($this->input('unit_cost_minor')) && trim($this->input('unit_cost_minor')) === '') {
+            $merge['unit_cost_minor'] = null;
+        }
+
         foreach (['public_slug', 'public_description', 'public_image_id', 'public_image_url', 'public_image_alt'] as $field) {
             if ($this->has($field) && is_string($this->input($field)) && trim($this->input($field)) === '') {
                 $merge[$field] = null;
@@ -86,6 +90,7 @@ class UpdateProductRequest extends FormRequest
             'category_id' => ['sometimes', 'nullable', 'string'],
             'base_unit_id' => ['sometimes', 'required', 'string'],
             'selling_price' => ['sometimes', 'required', 'numeric', 'min:0', 'regex:/^\d+(\.\d+)?$/'],
+            'unit_cost_minor' => ['sometimes', 'nullable', 'integer', 'min:0'],
             'track_stock' => ['sometimes', 'boolean'],
             'is_active' => ['sometimes', 'boolean'],
             'is_public' => ['sometimes', 'boolean'],

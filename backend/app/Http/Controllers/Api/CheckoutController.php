@@ -72,6 +72,10 @@ class CheckoutController extends Controller
                 'discount_minor' => $item->discount_minor,
                 'tax_minor' => $item->tax_minor,
                 'total_minor' => $item->total_minor,
+                'unit_cost_minor' => $item->unit_cost_minor,
+                'line_profit_minor' => $item->unit_cost_minor !== null
+                    ? $item->total_minor - (int) round(((float) $item->unit_cost_minor * (float) $item->quantity))
+                    : null,
                 'currency_code' => $item->currency_code,
             ])->all(),
             'payments' => $sale->payments->map(fn ($payment) => [

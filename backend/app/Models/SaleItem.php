@@ -22,6 +22,7 @@ class SaleItem extends Model
         'unit_code',
         'quantity',
         'unit_price_minor',
+        'unit_cost_minor',
         'discount_minor',
         'tax_minor',
         'total_minor',
@@ -31,6 +32,7 @@ class SaleItem extends Model
     protected $casts = [
         'quantity' => 'decimal:4',
         'unit_price_minor' => 'integer',
+        'unit_cost_minor' => 'integer',
         'discount_minor' => 'integer',
         'tax_minor' => 'integer',
         'total_minor' => 'integer',

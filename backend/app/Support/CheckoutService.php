@@ -218,6 +218,7 @@ final class CheckoutService
                         'discount_minor' => $line->discountMinor,
                         'tax_minor' => $line->taxMinor,
                         'total_minor' => $line->totalMinor,
+                        'unit_cost_minor' => $products[$line->productId]->unit_cost_minor,
                         'currency_code' => $currencyCode,
                     ]);
 

@@ -302,6 +302,7 @@ class ProductController extends Controller
             ] : null,
             'selling_price_minor' => $product->selling_price_minor,
             'selling_price' => Money::format($product->selling_price_minor, $product->currency_code),
+            'unit_cost_minor' => $product->unit_cost_minor,
             'currency_code' => $product->currency_code,
             'track_stock' => $product->track_stock,
             'is_active' => $product->is_active,

@@ -23,6 +23,7 @@ class Product extends Model
         'description',
         'barcode',
         'selling_price_minor',
+        'unit_cost_minor',
         'currency_code',
         'track_stock',
         'is_active',
@@ -37,6 +38,7 @@ class Product extends Model
 
     protected $casts = [
         'selling_price_minor' => 'integer',
+        'unit_cost_minor' => 'integer',
         'track_stock' => 'boolean',
         'is_active' => 'boolean',
         'is_public' => 'boolean',

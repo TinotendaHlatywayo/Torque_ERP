@@ -17,6 +17,7 @@ type Draft = {
   category_id: string
   base_unit_id: string
   selling_price: string
+  unit_cost_minor: string
   track_stock: boolean
   is_active: boolean
   reorder_level: string
@@ -37,6 +38,7 @@ function draftFrom(product: Product | null): Draft {
     category_id: product?.category?.id ?? '',
     base_unit_id: product?.base_unit?.id ?? '',
     selling_price: product?.selling_price ?? '0.00',
+    unit_cost_minor: product?.unit_cost_minor != null ? String(product.unit_cost_minor) : '',
     track_stock: product?.track_stock ?? true,
     is_active: product?.is_active ?? true,
     reorder_level: product?.stock.reorder_level ?? '',
@@ -87,6 +89,7 @@ export function ProductForm({
         category_id: draft.category_id || null,
         base_unit_id: draft.base_unit_id,
         selling_price: draft.selling_price.trim(),
+        unit_cost_minor: draft.unit_cost_minor.trim() ? Number(draft.unit_cost_minor.trim()) : null,
         track_stock: draft.track_stock,
         is_active: draft.is_active,
         reorder_level: draft.reorder_level.trim() || null,
@@ -234,6 +237,17 @@ export function ProductForm({
                 value={draft.selling_price}
                 onChange={(event) => setDraft({ ...draft, selling_price: event.target.value })}
                 required
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="product-unit-cost">Unit cost (minor units)</Label>
+              <Input
+                id="product-unit-cost"
+                type="text"
+                inputMode="numeric"
+                value={draft.unit_cost_minor}
+                onChange={(event) => setDraft({ ...draft, unit_cost_minor: event.target.value })}
+                placeholder="Optional"
               />
             </div>
             <div className="space-y-2">

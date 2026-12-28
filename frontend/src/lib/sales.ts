@@ -20,6 +20,8 @@ export type SaleItem = {
   discount_minor: number
   tax_minor: number
   total_minor: number
+  unit_cost_minor: number | null
+  line_profit_minor: number | null
   currency_code: string
   public_image_url?: string | null
   public_image_alt?: string | null
@@ -88,4 +90,8 @@ export type SaleReturn = {
   total_minor: number
   items: SaleReturnItem[]
   created_at: string | null
+}
+
+export function saleProfitAvailable(items: SaleItem[]): boolean {
+  return items.length > 0 && items.every((item) => item.unit_cost_minor !== null)
 }
