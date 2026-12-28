@@ -82,6 +82,21 @@ export default function BranchesPage() {
   })
   const [formTouched, setFormTouched] = useState<{code:boolean;slug:boolean}>({code:false, slug:false})
   const [showRegister, setShowRegister] = useState(false)
+  const [search, setSearch] = useState("")
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all")
+  const [sort, setSort] = useState<"name" | "revenue" | "cash">("name")
+  const [asOf, setAsOf] = useState("")
+  const [selectedBranchId, setSelectedBranchId] = useState<string | null>(null)
+  const [pendingAction, setPendingAction] = useState<{ branchId: string; branchName: string } | null>(null)
+  const [reason, setReason] = useState("")
+  const [error, setError] = useState("")
+  const [notice, setNotice] = useState("")
+
+  const branchesQuery = useQuery({
+    queryKey: ["platform", "branches"],
+    queryFn: fetchPlatformBranches,
+    enabled: canViewBranches,
+  })
 
   function nextBranchCode(existing: {code:string}[]) {
     let max = 0
@@ -109,22 +124,6 @@ export default function BranchesPage() {
       return next
     })
   }, [showRegister, branchesQuery.data, formTouched.code, formTouched.slug])
-
-  const [search, setSearch] = useState("")
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all")
-  const [sort, setSort] = useState<"name" | "revenue" | "cash">("name")
-  const [asOf, setAsOf] = useState("")
-  const [selectedBranchId, setSelectedBranchId] = useState<string | null>(null)
-  const [pendingAction, setPendingAction] = useState<{ branchId: string; branchName: string } | null>(null)
-  const [reason, setReason] = useState("")
-  const [error, setError] = useState("")
-  const [notice, setNotice] = useState("")
-
-  const branchesQuery = useQuery({
-    queryKey: ["platform", "branches"],
-    queryFn: fetchPlatformBranches,
-    enabled: canViewBranches,
-  })
 
   const selectedBranchDetailsQuery = useQuery({
     queryKey: ["platform", "branch-details", selectedBranchId],
