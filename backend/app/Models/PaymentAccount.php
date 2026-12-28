@@ -17,10 +17,12 @@ class PaymentAccount extends Model
         'type',
         'currency_code',
         'is_active',
+        'is_demo',
     ];
 
     protected $casts = [
         'is_active' => 'boolean',
+        'is_demo' => 'boolean',
     ];
 
     public function branch(): BelongsTo

@@ -163,10 +163,11 @@ class SalePaymentLedgerTest extends TestCase
 
         PaymentAccount::create([
             'branch_id' => $branch->id,
-            'name' => 'Demo Cash Drawer',
+            'name' => 'Cash Drawer',
             'type' => 'cash',
             'currency_code' => 'USD',
             'is_active' => true,
+            'is_demo' => true,
         ]);
 
         $this->withAuthToken($cashier)
@@ -183,7 +184,7 @@ class SalePaymentLedgerTest extends TestCase
             ->assertJsonValidationErrors('payments');
     }
 
-    public function test_checkout_rejects_an_explicit_demo_payment_account(): void
+    public function test_checkout_rejects_an_explicit_demo_flagged_account_named_like_real_account(): void
     {
         $platform = $this->platform();
         $branch = $this->branch($platform, 'LED');
@@ -196,10 +197,11 @@ class SalePaymentLedgerTest extends TestCase
 
         $demoAccount = PaymentAccount::create([
             'branch_id' => $branch->id,
-            'name' => 'Demo Cash Drawer',
-            'type' => 'cash',
+            'name' => 'Bank Account',
+            'type' => 'bank',
             'currency_code' => 'USD',
             'is_active' => true,
+            'is_demo' => true,
         ]);
 
         $this->withAuthToken($cashier)
@@ -214,5 +216,44 @@ class SalePaymentLedgerTest extends TestCase
             ])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('payments');
+    }
+
+    public function test_checkout_allows_real_account_named_cash_drawer_when_not_flagged_demo(): void
+    {
+        $platform = $this->platform();
+        $branch = $this->branch($platform, 'RCD');
+        $cashier = $this->user('Cashier');
+        $this->membership($branch, $cashier, 'cashier');
+
+        $unit = $this->unit($branch, 'PCS');
+        $product = $this->product($branch, $unit, null, 'RCD-1', 'Real Product', null, 1000);
+        $product->stockLevel()->update(['quantity_on_hand' => '10.0000']);
+
+        $account = PaymentAccount::create([
+            'branch_id' => $branch->id,
+            'name' => 'Cash Drawer',
+            'type' => 'cash',
+            'currency_code' => 'USD',
+            'is_active' => true,
+            'is_demo' => false,
+        ]);
+
+        $this->withAuthToken($cashier)
+            ->withHeader('Idempotency-Key', (string) Str::uuid())
+            ->postJson("/api/branches/{$branch->id}/checkout", [
+                'lines' => [
+                    ['product_id' => $product->id, 'unit_id' => $unit->id, 'quantity' => '1'],
+                ],
+                'payments' => [
+                    ['method' => 'cash', 'amount_minor' => 1000, 'currency_code' => 'USD', 'payment_account_id' => $account->id],
+                ],
+            ])
+            ->assertCreated();
+
+        $this->assertDatabaseHas('money_movements', [
+            'branch_id' => $branch->id,
+            'payment_account_id' => $account->id,
+            'movement_type' => 'sale_payment',
+        ]);
     }
 }

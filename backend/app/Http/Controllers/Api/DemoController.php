@@ -906,12 +906,18 @@ class DemoController extends Controller
     {
         $cash = PaymentAccount::firstOrCreate(
             ['branch_id' => $branch->id, 'name' => 'Cash Drawer'],
-            ['type' => 'cash', 'currency_code' => $branch->currency_code, 'is_active' => true],
+            ['type' => 'cash', 'currency_code' => $branch->currency_code, 'is_active' => true, 'is_demo' => true],
         );
         $bank = PaymentAccount::firstOrCreate(
             ['branch_id' => $branch->id, 'name' => 'Bank Account'],
-            ['type' => 'bank', 'currency_code' => $branch->currency_code, 'is_active' => true],
+            ['type' => 'bank', 'currency_code' => $branch->currency_code, 'is_active' => true, 'is_demo' => true],
         );
+
+        foreach ([$cash, $bank] as $account) {
+            if (! $account->is_demo) {
+                $account->forceFill(['is_demo' => true])->save();
+            }
+        }
 
         $movements = app(MoneyMovementService::class);
         $currency = $branch->currency_code;
@@ -1084,8 +1090,10 @@ class DemoController extends Controller
             $sales[] = $checkout->checkout(
                 $branch,
                 $actor,
-                $this->salePayload($branch, $customers[$spec['customer']], $products, $spec['lines'], $spec['key']),
+                $this->salePayload($branch, $customers[$spec['customer']], $products, $spec['lines'], $spec['key'], $accounts),
                 'demo-sale:'.$branch->id.':'.$spec['key'],
+                null,
+                true,
             );
         }
 
@@ -1113,9 +1121,10 @@ class DemoController extends Controller
     /**
      * @param  array<string, Product>  $products
      * @param  array<string, string>  $lines
+     * @param  array<string, PaymentAccount>  $accounts
      * @return array<string, mixed>
      */
-    private function salePayload(Branch $branch, Customer $customer, array $products, array $lines, string $key): array
+    private function salePayload(Branch $branch, Customer $customer, array $products, array $lines, string $key, array $accounts): array
     {
         $payloadLines = [];
         $totalMinor = 0;
@@ -1142,6 +1151,7 @@ class DemoController extends Controller
                     'amount_minor' => $totalMinor,
                     'currency_code' => $branch->currency_code,
                     'reference' => 'DEMO-SALE-'.$key,
+                    'payment_account_id' => $accounts['cash']->id,
                 ],
             ],
         ];
@@ -1714,7 +1724,6 @@ class DemoController extends Controller
             'expenses',
             'supplier_bills',
             'money_movements',
-            'payment_accounts',
             'stock_movements',
             'product_fitments',
             'product_oem_refs',
@@ -1731,6 +1740,11 @@ class DemoController extends Controller
         ] as $table) {
             DB::table($table)->where('branch_id', $branchId)->delete();
         }
+
+        DB::table('payment_accounts')
+            ->where('branch_id', $branchId)
+            ->where('is_demo', true)
+            ->delete();
 
         $demoUserIds = User::whereIn('email', array_values($this->demoEmails($branch)))->pluck('id');
         DB::table('report_exports')->whereIn('created_by', $demoUserIds)->delete();

@@ -33,7 +33,7 @@ final class CheckoutService
     /**
      * @param  array<string, mixed>  $payload
      */
-    public function checkout(Branch $branch, User $actor, array $payload, string $idempotencyKey, ?string $device = null): Sale
+    public function checkout(Branch $branch, User $actor, array $payload, string $idempotencyKey, ?string $device = null, bool $allowDemoAccounts = false): Sale
     {
         $idempotencyKey = trim($idempotencyKey);
 
@@ -58,7 +58,7 @@ final class CheckoutService
         }
 
         try {
-            return DB::transaction(function () use ($branch, $actor, $payload, $idempotencyKey, $requestHash, $device): Sale {
+            return DB::transaction(function () use ($branch, $actor, $payload, $idempotencyKey, $requestHash, $device, $allowDemoAccounts): Sale {
                 $existing = Sale::where('branch_id', $branch->id)
                     ->where('idempotency_key', $idempotencyKey)
                     ->lockForUpdate()
@@ -252,6 +252,7 @@ final class CheckoutService
                         $payment['currency_code'],
                         $payment['method'],
                         $payment['payment_account_id'] ?? null,
+                        $allowDemoAccounts,
                     );
 
                     $this->movements->postMovement(
