@@ -5,10 +5,13 @@ namespace App\Support;
 use App\Models\Branch;
 use App\Models\Expense;
 use App\Models\MoneyMovement;
+use App\Models\SaleReturn;
 use App\Models\SupplierBill;
 
 final class FinanceMetricsService
 {
+    public function __construct(private readonly SettingService $settings) {}
+
     public function metrics(Branch $branch, ?string $asOf = null): array
     {
         $asOfDate = $asOf ?? now()->toDateString();
@@ -63,6 +66,9 @@ final class FinanceMetricsService
 
         $cashPosition = $openingBalance + $moneyIn - $moneyOut;
 
+        $monthlyInvoicedRevenue = $this->monthlyInvoicedRevenue($branch);
+        $monthlyTarget = $this->monthlySalesTarget($branch);
+
         return [
             'as_of' => $asOfDate,
             'opening_balance_minor' => $openingBalance,
@@ -76,6 +82,63 @@ final class FinanceMetricsService
             'inventory_value_minor' => $inventoryValue,
             'cash_position_minor' => $cashPosition,
             'currency_code' => $branch->currency_code,
+            'invoiced_revenue_monthly_minor' => $monthlyInvoicedRevenue,
+            'monthly_sales_target_minor' => $monthlyTarget,
+            'monthly_sales_target_progress_percent' => $monthlyTarget !== null && $monthlyTarget > 0
+                ? round($monthlyInvoicedRevenue / $monthlyTarget * 100, 1)
+                : null,
+            'monthly_window_label' => $this->monthlyWindowLabel($branch),
         ];
+    }
+
+    private function monthlyInvoicedRevenue(Branch $branch): int
+    {
+        $timezone = $branch->timezone ?: 'Africa/Harare';
+        $now = now()->setTimezone(new \DateTimeZone($timezone));
+        $start = $now->copy()->startOfMonth();
+        $end = $start->copy()->addMonth();
+        $from = $start->toDateTimeString();
+        $to = $end->toDateTimeString();
+
+        $invoiced = (int) $branch->sales()
+            ->where('status', '!=', 'voided')
+            ->where('created_at', '>=', $from)
+            ->where('created_at', '<', $to)
+            ->sum('total_minor');
+
+        $returns = (int) SaleReturn::where('branch_id', $branch->id)
+            ->where('status', 'approved')
+            ->where('created_at', '>=', $from)
+            ->where('created_at', '<', $to)
+            ->sum('total_minor');
+
+        return $invoiced - $returns;
+    }
+
+    private function monthlySalesTarget(Branch $branch): ?int
+    {
+        $value = $this->settings->get('branch', $branch->id, 'monthly_sales_target');
+
+        if ($value === null) {
+            return null;
+        }
+
+        if (is_array($value)) {
+            $value = $value['value'] ?? null;
+        }
+
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        return (int) $value;
+    }
+
+    private function monthlyWindowLabel(Branch $branch): string
+    {
+        $timezone = $branch->timezone ?: 'Africa/Harare';
+        $now = now()->setTimezone(new \DateTimeZone($timezone));
+
+        return $now->format('F Y');
     }
 }

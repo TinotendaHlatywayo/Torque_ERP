@@ -46,6 +46,7 @@ const CatalogueSearchPage = lazy(() => import("./pages/app/CatalogueSearchPage")
 const LoyaltyPage = lazy(() => import("./pages/app/LoyaltyPage"))
 const AssetsPage = lazy(() => import("./pages/app/AssetsPage"))
 const AuditLogPage = lazy(() => import("./pages/app/AuditLogPage"))
+const SettingsPage = lazy(() => import("./pages/app/SettingsPage"))
 const PlatformAuditLogPage = lazy(() => import("./pages/platform/AuditLogPage"))
 const PlatformAnalyticsPage = lazy(() => import("./pages/platform/AnalyticsPage"))
 const PlatformBranchesPage = lazy(() => import("./pages/platform/BranchesPage"))
@@ -284,6 +285,10 @@ export const router = createBrowserRouter([
   {
     path: "/app/audit",
     element: protectedPage(<AuditLogPage />),
+  },
+  {
+    path: "/app/settings",
+    element: protectedPage(<SettingsPage />),
   },
   {
     path: "/app/*",

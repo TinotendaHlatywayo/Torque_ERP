@@ -14,7 +14,7 @@ final class SettingService
     public function allowedKeys(string $scopeType): array
     {
         return match ($scopeType) {
-            'branch' => ['registration_notes', PaymentMethods::SETTING_KEY],
+            'branch' => ['registration_notes', PaymentMethods::SETTING_KEY, 'monthly_sales_target'],
             'platform' => ['registration_notes'],
             default => [],
         };

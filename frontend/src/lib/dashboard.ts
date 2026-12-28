@@ -82,6 +82,10 @@ export type FinanceMetrics = {
   inventory_value_minor: number
   cash_position_minor: number
   currency_code: string
+  invoiced_revenue_monthly_minor: number
+  monthly_sales_target_minor: number | null
+  monthly_sales_target_progress_percent: number | null
+  monthly_window_label: string
 }
 
 export type DashboardV2Data = {

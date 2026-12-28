@@ -10,9 +10,10 @@ type StatCardProps = {
   tone?: "default" | "signal" | "accent"
   className?: string
   to?: string
+  progress?: number | null
 }
 
-export function StatCard({ label, value, detail, icon: Icon, tone = "default", className, to }: StatCardProps) {
+export function StatCard({ label, value, detail, icon: Icon, tone = "default", className, to, progress }: StatCardProps) {
   const content = (
     <>
       <div className="flex items-start justify-between gap-3">
@@ -25,6 +26,13 @@ export function StatCard({ label, value, detail, icon: Icon, tone = "default", c
       </div>
       <p className="mt-4 font-display text-3xl font-bold leading-none tracking-tight text-brand-ink">{value}</p>
       {detail ? <p className="mt-2 text-xs leading-relaxed text-brand-muted">{detail}</p> : null}
+      {progress !== undefined && progress !== null ? (
+        <div className="mt-3" aria-hidden="true">
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-brand-line/70">
+            <div className="h-full rounded-full bg-brand-green" style={{ width: `${Math.min(100, Math.max(0, progress))}%` }} />
+          </div>
+        </div>
+      ) : null}
       <span className="absolute inset-x-0 bottom-0 h-0.5 bg-brand-green" aria-hidden="true" />
     </>
   )

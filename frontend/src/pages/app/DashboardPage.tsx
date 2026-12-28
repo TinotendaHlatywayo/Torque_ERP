@@ -68,11 +68,25 @@ export default function DashboardPage() {
     const upper = code.trim().toUpperCase()
     return !upper || upper === 'USD' || upper === '$' ? `${sign}$${formatted}` : `${sign}${upper} ${formatted}`
   }
-  const metricCards = metrics
+  const monthlyInvoiced = metrics?.invoiced_revenue_monthly_minor ?? metrics?.invoiced_revenue_minor ?? 0
+  const monthlyTarget = metrics?.monthly_sales_target_minor ?? null
+  const monthlyTargetPercent = metrics?.monthly_sales_target_progress_percent ?? null
+  const monthlyWindowLabel = metrics?.monthly_window_label ?? null
+  const invoiceDetail = monthlyTarget !== null && monthlyTargetPercent !== null
+    ? `${monthlyWindowLabel ?? 'this month'} · ${monthlyTargetPercent}% of a ${money(monthlyTarget)} target · View sales`
+    : `${monthlyWindowLabel ?? 'this month'} · Sales invoiced · View sales`
+  type MetricCard = {
+    label: string
+    value: string
+    to: string
+    detail: string
+    progress?: number | null
+  }
+  const metricCards: MetricCard[] = metrics
     ? [
         { label: 'Money in', value: money(metrics.money_in_minor), to: '/app/analytics', detail: 'Cash received · View analytics' },
         { label: 'Money out', value: money(metrics.money_out_minor), to: '/app/analytics', detail: 'Cash paid out · View analytics' },
-        { label: 'Invoiced revenue', value: money(metrics.invoiced_revenue_minor), to: '/app/sales', detail: 'Sales invoiced · View sales' },
+        { label: 'Invoiced revenue', value: money(monthlyInvoiced), to: '/app/sales', detail: invoiceDetail, progress: monthlyTarget !== null && monthlyTargetPercent !== null ? monthlyTargetPercent : null },
         { label: 'Money owed to us', value: money(metrics.money_owed_to_us_minor), to: '/app/customers', detail: 'Outstanding receivables · View customers' },
         { label: 'Bills to pay', value: money(metrics.bills_to_pay_minor), to: '/app/analytics', detail: 'Outstanding payables · View analytics' },
         { label: 'Cash position', value: money(metrics.cash_position_minor), to: '/app/analytics', detail: 'Cash on hand · View analytics' },
@@ -121,7 +135,7 @@ export default function DashboardPage() {
           <Reveal delay={80}>
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
               {metricCards.map((card) => (
-                <StatCard key={card.label} label={card.label} value={card.value} detail={card.detail} to={card.to} />
+                <StatCard key={card.label} label={card.label} value={card.value} detail={card.detail} to={card.to} progress={card.progress} />
               ))}
             </div>
           </Reveal>
