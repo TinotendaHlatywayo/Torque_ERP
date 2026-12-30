@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { EmptyState, ErrorState, LoadingState } from "@/components/feedback/StateComponents"
 import { useMe } from "@/hooks/useMe"
+import api from "@/lib/api"
 import { apiErrorMessage } from "@/lib/apiErrors"
 import { storeBranchId } from "@/lib/branch"
 import {
@@ -106,12 +107,6 @@ export default function BranchesPage() {
     }
     const n = max + 1
     return `TMS-${String(n).padStart(2, '0')}`
-  }
-
-  function suggestBranchFields(name: string, existing: {code:string;slug:string}[]) {
-    const slug = slugify(name)
-    const code = nextBranchCode(existing)
-    return { slug, code }
   }
 
   useEffect(() => {

@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Taziva Motor Spares</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#062424;--deep:#082f2f;--teal:#0f7c78;--mint:#5fe0c8;--amber:#f0a020;--bg:#eef4f3;--card:#fff;--text:#10292a;--w:248px;--ease:cubic-bezier(.3,1.25,.4,1)}
+[data-theme=dark]{--bg:#0d1b1c;--card:#142829;--text:#e4f1ef;color-scheme:dark}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:15px Barlow,system-ui,sans-serif;background:var(--bg);color:var(--text);display:flex;min-height:100vh}
+button,input,select{font:inherit;color:inherit}
+button{background:none;border:0;cursor:pointer}
+:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+svg{width:19px;height:19px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+aside{width:var(--w);height:100vh;position:sticky;top:0;background:var(--ink);color:#c5dcda;display:flex;flex-direction:column;transition:width .35s var(--ease),transform .3s;z-index:20;flex:none}
+.brand{display:flex;gap:10px;align-items:center;padding:14px}
+.logo{width:40px;height:40px;border-radius:12px;background:var(--teal);color:#fff;display:grid;place-items:center;font:700 19px 'Barlow Condensed';flex:none}
+.brand b{display:block;color:#fff;font-size:14px;line-height:1.2}.brand small{opacity:.6}
+.find{margin:0 12px 6px;padding:8px 12px;border-radius:9px;border:1px solid #ffffff1f;background:#ffffff0d;color:#fff;min-width:0}
+nav{flex:1;overflow:hidden auto;padding:4px 10px 16px;position:relative;scrollbar-width:thin;scrollbar-color:#ffffff22 transparent}
+#pill{position:absolute;left:10px;right:10px;top:0;height:38px;border-radius:10px;background:var(--teal);transition:transform .45s var(--ease),opacity .2s}
+#pill::after{content:"";position:absolute;left:-10px;top:8px;bottom:8px;width:4px;border-radius:0 4px 4px 0;background:var(--amber)}
+.group>button{display:flex;justify-content:space-between;width:100%;padding:14px 10px 6px;color:#7fa5a3;font-size:12.5px;font-weight:600}
+.group>button svg{width:14px;height:14px;transition:transform .3s}
+.group.shut>button svg{transform:rotate(-90deg)}
+.list{display:grid;grid-template-rows:1fr;transition:grid-template-rows .3s}
+.shut .list{grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows .3s,visibility 0s .3s}
+.list>div{overflow:hidden}
+.item{position:relative;display:flex;align-items:center;gap:11px;width:100%;height:38px;padding:0 11px;border-radius:10px;text-align:left;white-space:nowrap;transition:background .2s,color .2s}
+.item:hover{background:#ffffff0f;color:#fff}
+.item:hover svg{animation:wiggle .45s}
+.item.on{color:#fff;background:none}
+.item span{flex:1;overflow:hidden;text-overflow:ellipsis}
+.item i{font:600 11.5px Barlow;font-style:normal;background:var(--amber);color:#1d1400;border-radius:20px;padding:1px 7px}
+@keyframes wiggle{30%{transform:rotate(-12deg) scale(1.15)}65%{transform:rotate(8deg)}}
+
+.mini{--w:70px}.mini .find,.mini .brand div:not(.logo),.mini .item span,.mini .group>button{display:none}
+.mini .group{border-top:1px solid #ffffff14;padding-top:6px;margin-top:6px}
+.mini .list{grid-template-rows:1fr;visibility:visible}
+.mini .item i{position:absolute;top:3px;right:3px;width:8px;height:8px;padding:0;font-size:0}
+#tip{position:fixed;left:76px;background:var(--text);color:var(--bg);padding:5px 10px;border-radius:7px;pointer-events:none;opacity:0;transform:translateX(-6px);transition:.18s;z-index:30}
+#tip.show{opacity:1;transform:none}
+
+main{flex:1;min-width:0}
+header{position:sticky;top:0;z-index:10;background:var(--deep);color:#fff;padding:12px 22px 0}
+.bar{display:flex;align-items:center;gap:10px}
+.title{flex:1;min-width:0}
+h1{font:700 27px/1.05 'Barlow Condensed';white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.title p{font-size:13px;opacity:.75}
+.btn{height:36px;min-width:36px;padding:0 10px;border:1px solid #ffffff30;border-radius:10px;display:flex;align-items:center;justify-content:center;gap:8px;position:relative;text-decoration:none;color:#fff;transition:background .2s,transform .15s}
+.btn:hover{background:#ffffff14}.btn:active{transform:scale(.94)}
+kbd{font:12px Barlow;background:#ffffff1c;border-radius:5px;padding:1px 6px}
+.dot{position:absolute;top:-5px;right:-5px;background:var(--amber);color:#1d1400;border-radius:9px;font-size:11px;font-weight:600;padding:0 5px}
+.menu{position:absolute;right:22px;top:58px;width:270px;background:var(--card);color:var(--text);border-radius:14px;padding:8px;box-shadow:0 18px 40px #0005;opacity:0;visibility:hidden;transform:translateY(-8px) scale(.97);transform-origin:top right;transition:.22s var(--ease)}
+.menu.open{opacity:1;visibility:visible;transform:none}
+.menu button{display:block;width:100%;text-align:left;padding:9px 10px;border-radius:8px}
+.menu button:hover,.menu button.sel{background:#0f7c7826}
+.tabs{display:flex;margin-top:14px;position:relative}
+.tabs button{padding:10px 18px 12px;color:#b8d2d0;font-weight:600;transition:color .2s}
+.tabs button[aria-selected=true]{color:#fff}
+#line{position:absolute;bottom:0;left:0;height:3px;border-radius:3px 3px 0 0;background:var(--amber);transition:.4s var(--ease)}
+section{padding:24px;max-width:1100px;margin:auto}
+.panel{background:var(--card);border-radius:14px;padding:22px;min-height:340px}
+.panel h2{font:700 24px 'Barlow Condensed';margin-bottom:6px}
+#burger{display:none}
+#shade{position:fixed;inset:0;background:#0008;z-index:15;display:none}
+dialog{margin:12vh auto auto;width:min(480px,92vw);border:0;border-radius:16px;background:var(--card);color:var(--text);padding:10px}
+dialog[open]{animation:pop .25s var(--ease)}
+dialog::backdrop{background:#021414aa;backdrop-filter:blur(3px)}
+@keyframes pop{from{opacity:0;transform:translateY(-12px) scale(.96)}}
+dialog input{width:100%;padding:11px;border:0;border-bottom:1px solid #8886;background:none;outline:0}
+#results{max-height:300px;overflow:auto;margin-top:6px}
+#results button{display:block;width:100%;text-align:left;padding:9px 11px;border-radius:8px}
+#results button.sel,#results button:hover{background:var(--teal);color:#fff}
+
+.tabs[hidden]{display:none}
+header:has(.tabs[hidden]){padding-bottom:12px}
+.sale{background:var(--amber);border-color:var(--amber);color:#1d1400;font-weight:600}
+.btn.sale:hover{background:#ffb53d}
+.net{font-size:13px;display:flex;align-items:center;gap:6px;white-space:nowrap}
+.net::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--mint)}
+.net.off::before{background:var(--amber);box-shadow:0 0 0 4px #f0a02044}
+.menu button.urgent{box-shadow:inset 3px 0 #d8432f}
+@media(max-width:1000px){.net,kbd{display:none}}
+@media(max-width:760px){
+.sale span{display:none}
+aside{position:fixed;transform:translateX(-100%);visibility:hidden}
+.drawer aside{transform:none;visibility:visible}.drawer #shade{display:block}
+#burger{display:flex}#fold,.hide,kbd{display:none}
+header{padding:10px 12px 0}.tabs{overflow-x:auto}.tabs button{white-space:nowrap;padding-inline:12px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<aside>
+  <div class="brand"><div class="logo">TM</div><div><b>TMS Rusape Main Branch</b><small>TMS-01</small></div></div>
+  <input class="find" id="find" placeholder="Filter menu" aria-label="Filter menu">
+  <nav id="nav"><div id="pill"></div></nav>
+</aside>
+<div id="shade"></div>
+<div id="tip"></div>
+<main>
+  <header>
+    <div class="bar">
+      <button class="btn" id="burger" aria-label="Open menu"></button>
+      <button class="btn" id="fold" aria-label="Collapse sidebar" title="Collapse sidebar (Ctrl+B)"></button>
+      <div class="title"><h1>Taziva Motor Spares</h1><p>TMS Rusape Main Branch, <span id="date"></span></p></div>
+      <span class="net" id="net" role="status"></span>
+      <button class="btn sale" id="sale" title="New sale (F2)">+ <span>New sale</span></button>
+      <button class="btn" id="jump" aria-label="Jump to a page"></button>
+      <button class="btn" id="bell" aria-label="Alerts" aria-expanded="false"></button>
+      <button class="btn" id="theme" aria-label="Switch light or dark"></button>
+      <a class="btn hide" href="/">Website</a>
+      <button class="btn hide" id="out">Sign out</button>
+    </div>
+    <div class="menu" id="alerts"></div>
+    <div class="tabs" role="tablist">
+      <button role="tab" aria-selected="true">Overview</button>
+      <button role="tab" aria-selected="false">Sales and demand</button>
+      <button role="tab" aria-selected="false">Inventory</button>
+      <div id="line"></div>
+    </div>
+  </header>
+  <section><div class="panel"><h2 id="page">Dashboard</h2><p id="sub">Your Overview content goes here.</p></div></section>
+</main>
+<dialog id="palette"><input id="q" placeholder="Type a page name" aria-label="Page name"><div id="results"></div></dialog>
+
+<script>
+const $=id=>document.getElementById(id);
+const icon=d=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+const I={
+grid:'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',chart:'M4 20V4M4 20h16M8 16v-4M12 16V8M16 16v-6',
+bulb:'M9 18h6M10 21h4M12 3a6 6 0 0 0-3 11v1h6v-1a6 6 0 0 0-3-11',cart:'M3 4h2l2 11h11l2-8H6M9 20h.01M17 20h.01',
+clock:'M12 3a9 9 0 1 0 .01 0M12 7v5l3 2',cal:'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
+user:'M12 4a4 4 0 1 0 .01 0M4 21c1-5 15-5 16 0',heart:'M12 20S4 15 4 9a4 4 0 0 1 8-1 4 4 0 0 1 8 1c0 6-8 11-8 11',
+box:'M12 3l8 4v10l-8 4-8-4V7zM4 7l8 4 8-4M12 11v10',search:'M11 4a7 7 0 1 0 .01 0M16 16l5 5',
+swap:'M4 8h15l-4-4M20 16H5l4 4',tool:'M14 6a5 5 0 0 0-6 6l-5 5 4 4 5-5a5 5 0 0 0 6-6l-3 3-4-4z',
+check:'M4 4h16v16H4zM8 12l3 3 5-6',cash:'M3 6h18v12H3zM12 9a3 3 0 1 0 .01 0',file:'M6 3h9l4 4v14H6zM9 12h7M9 16h7',
+sync:'M20 7a9 9 0 0 0-16 3M4 4v6h6M4 17a9 9 0 0 0 16-3M20 20v-6h-6',menu:'M4 7h16M4 12h16M4 17h16',
+side:'M4 4h16v16H4zM9 4v16',bell:'M6 17V10a6 6 0 0 1 12 0v7l2 1H4zM10 21h4',moon:'M20 14A8 8 0 0 1 10 4a8 8 0 1 0 10 10',down:'M6 9l6 6 6-6'};
+// [label, icon, badge]. Replace badges with live counts from your API.
+const menu={
+Overview:[['Dashboard','grid'],['Financial analytics','chart'],['Inventory intelligence','bulb']],
+Sales:[['POS','cart'],['Sales history','clock'],['Online reservations','cal',1],['Customers','user'],['Loyalty and win-back','heart']],
+Stock:[['Products','box'],['Catalogue search','search'],['Stock','grid',1],['Stock transfers','swap',1]],
+Operations:[['Workshop jobs','tool',1],['Tasks','check',1],['Assets and maintenance','tool',1]],
+People:[['Employees','user'],['HR records','file'],['Payroll','cash','2d']],
+System:[['Users and roles','user'],['Sync center','sync']]};
+const alerts=[['1 overdue task','Tasks'],['1 reservation expires today','Online reservations'],['SA-490 Shock Absorber, 0 left','Stock'],['$800.00 supplier bill overdue','Financial analytics']];
+
+const nav=$('nav'),pill=$('pill'),body=document.body;
+for(const [name,list] of Object.entries(menu)){
+  nav.insertAdjacentHTML('beforeend',`<div class="group"><button aria-expanded="true">${name}${icon(I.down)}</button><div class="list"><div>${list.map(([l,i,b])=>`<button class="item" data-page="${l}">${icon(I[i])}<span>${l}</span>${b?`<i>${b}</i>`:''}</button>`).join('')}</div></div></div>`);
+}
+const items=[...document.querySelectorAll('.item')];
+function movePill(){
+  const a=document.querySelector('.item.on');
+  const visible=a&&a.offsetParent&&!(a.closest('.shut')&&!body.classList.contains('mini'));
+  pill.style.opacity=visible?1:0;
+  if(visible)pill.style.transform=`translateY(${a.getBoundingClientRect().top-nav.getBoundingClientRect().top+nav.scrollTop}px)`;
+}
+// Hook your router in here.
+const slug=p=>p.toLowerCase().replace(/ /g,'-');
+const fromHash=()=>items.map(b=>b.dataset.page).find(p=>'#'+slug(p)===location.hash)||'Dashboard';
+function go(page){
+  if(fromHash()!==page)location.hash=slug(page);
+  document.title=page+' | Taziva Motor Spares';
+  items.find(b=>b.dataset.page===page).closest('.group').classList.remove('shut');
+  items.forEach(b=>{const on=b.dataset.page===page;b.classList.toggle('on',on);on?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current')});
+  $('page').textContent=page;
+  document.querySelector('.tabs').hidden=page!=='Dashboard';
+  $('sub').textContent=`Your ${page} content goes here.`;
+  body.classList.remove('drawer');movePill();moveLine();
+}
+nav.onclick=e=>{
+  const item=e.target.closest('.item'),head=e.target.closest('.group>button');
+  if(item)go(item.dataset.page);
+  if(head){const shut=head.parentNode.classList.toggle('shut');head.setAttribute('aria-expanded',!shut);setTimeout(movePill,320)}
+};
+nav.onmouseover=nav.onfocusin=e=>{
+  const item=e.target.closest('.item');
+  if(!item||!body.classList.contains('mini'))return $('tip').classList.remove('show');
+  $('tip').textContent=item.dataset.page;$('tip').style.top=item.getBoundingClientRect().top+4+'px';$('tip').classList.add('show');
+};
+nav.onmouseleave=nav.onfocusout=()=>$('tip').classList.remove('show');
+nav.onscroll=()=>$('tip').classList.remove('show');
+$('find').oninput=e=>{
+  const q=e.target.value.toLowerCase();
+  items.forEach(b=>b.hidden=!b.dataset.page.toLowerCase().includes(q));
+  items.forEach(b=>b.style.display=b.hidden?'none':'');
+  document.querySelectorAll('.group').forEach(g=>{g.hidden=!g.querySelector('.item:not([hidden])');if(q)g.classList.remove('shut')});
+  movePill();
+};
+
+$('burger').innerHTML=icon(I.menu);$('fold').innerHTML=icon(I.side);$('theme').innerHTML=icon(I.moon);
+$('jump').innerHTML=icon(I.search)+'<span class="hide">Jump to...</span><kbd>Ctrl K</kbd>';
+$('bell').innerHTML=icon(I.bell)+`<span class="dot">${alerts.length}</span>`;
+$('date').textContent=new Date().toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'});
+
+function fold(){$('find').value='';$('find').oninput({target:$('find')});body.classList.toggle('mini');try{localStorage.mini=body.classList.contains('mini')?1:''}catch{}$('tip').classList.remove('show');setTimeout(movePill,360);setTimeout(moveLine,360)}
+$('fold').onclick=fold;
+try{if(localStorage.mini&&innerWidth>760)body.classList.add('mini')}catch{}
+$('burger').onclick=()=>{body.classList.remove('mini');body.classList.add('drawer');setTimeout(movePill,50)};
+$('shade').onclick=()=>body.classList.remove('drawer');
+$('theme').onclick=()=>{const r=document.documentElement;r.dataset.theme=r.dataset.theme==='dark'?'':'dark';try{localStorage.theme=r.dataset.theme}catch{}};
+try{document.documentElement.dataset.theme=localStorage.theme??(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'')}catch{}
+$('out').onclick=()=>{/* call your sign-out function here */};
+
+$('alerts').innerHTML=alerts.map(([t,p])=>`<button class="${/overdue|0 left|today/.test(t)?'urgent':''}" data-page="${p}">${t}</button>`).join('');
+const showAlerts=v=>{$('alerts').classList.toggle('open',v);$('bell').setAttribute('aria-expanded',v)};
+$('bell').onclick=e=>{e.stopPropagation();showAlerts(!$('alerts').classList.contains('open'))};
+document.addEventListener('click',e=>{const a=e.target.closest('#alerts button');if(a)go(a.dataset.page);showAlerts(false)});
+
+const tabs=[...document.querySelectorAll('[role=tab]')];
+function moveLine(){const t=document.querySelector('[aria-selected=true]');$('line').style.width=t.offsetWidth+'px';$('line').style.transform=`translateX(${t.offsetLeft}px)`}
+tabs.forEach(t=>t.onclick=()=>{tabs.forEach(x=>x.setAttribute('aria-selected',x===t));$('sub').textContent=`Your ${t.textContent} content goes here.`;moveLine()});
+
+let sel=0;
+function search(){
+  const q=$('q').value.toLowerCase();
+  const found=items.map(b=>b.dataset.page).filter(p=>p.toLowerCase().includes(q));
+  sel=Math.max(0,Math.min(sel,found.length-1));
+  $('results').innerHTML=found.map((p,i)=>`<button class="${i===sel?'sel':''}">${p}</button>`).join('')||'<p style="padding:10px">No page matches. Try a shorter word.</p>';
+  $('results').querySelector('.sel')?.scrollIntoView({block:'nearest'});
+}
+function openPalette(){if($('palette').open)return;$('q').value='';sel=0;search();$('palette').showModal()}
+$('jump').onclick=openPalette;
+$('q').oninput=()=>{sel=0;search()};
+$('q').onkeydown=e=>{
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();sel+=e.key==='ArrowDown'?1:-1;search()}
+  if(e.key==='Enter'){e.preventDefault();$('results').querySelector('.sel')?.click()}
+};
+$('results').onclick=e=>{if(e.target.tagName==='BUTTON'){go(e.target.textContent);$('palette').close()}};
+$('palette').onclick=e=>{if(e.target===$('palette'))$('palette').close()};
+addEventListener('keydown',e=>{
+  const k=e.key.toLowerCase();
+  if((e.ctrlKey||e.metaKey)&&k==='k'){e.preventDefault();openPalette()}
+  if((e.ctrlKey||e.metaKey)&&k==='b'){e.preventDefault();fold()}
+  if(k==='escape'){showAlerts(false);body.classList.remove('drawer')}
+});
+addEventListener('resize',()=>{movePill();moveLine()});
+go(fromHash());
+addEventListener('hashchange',()=>go(fromHash()));
+$('sale').onclick=()=>go('POS');
+addEventListener('keydown',e=>{if(e.key==='F2'){e.preventDefault();go('POS')}});
+function net(){const on=navigator.onLine;$('net').textContent=on?'Online':'Offline';$('net').classList.toggle('off',!on)}
+addEventListener('online',net);addEventListener('offline',net);net();
+document.fonts.ready.then(()=>{movePill();moveLine()});
+</script>
+</body>
+</html>

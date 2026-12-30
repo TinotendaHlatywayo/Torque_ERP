@@ -350,6 +350,17 @@ final class DashboardMetricsService
             ->whereNull('paid_date')
             ->sum('amount_minor');
 
+        $breakdown = $this->forecastBreakdown(
+            $branch,
+            $asOfDate,
+            $historyDays,
+            $horizonDays,
+            $paidSalesMinor,
+            $manualInMinor,
+            $outMinor,
+            $unpaidExpensesMinor,
+        );
+
         $currencies = array_filter(array_unique([
             (string) $branch->currency_code,
             ...(clone $salesQuery)->where('paid_minor', '>', 0)->pluck('currency_code')->all(),
@@ -419,7 +430,90 @@ final class DashboardMetricsService
             'cash_target_minor' => (int) $metrics['bills_to_pay_minor'] + $unpaidExpensesMinor,
             'forecast_cash_position_minor' => $forecastCash,
             'series' => $series,
+            'breakdown' => $breakdown,
             'data_quality' => $this->sectionQuality($sectionWarnings),
+        ];
+    }
+
+    /**
+     * Plain-language working behind the straight-line cash forecast: where every
+     * projected figure comes from, and which bills are and are not deducted.
+     *
+     * @return array<string, mixed>
+     */
+    private function forecastBreakdown(
+        Branch $branch,
+        CarbonImmutable $asOfDate,
+        int $historyDays,
+        int $horizonDays,
+        int $paidSalesMinor,
+        int $manualInMinor,
+        int $outMinor,
+        int $unpaidExpensesMinor,
+    ): array {
+        $billRows = SupplierBill::query()
+            ->where('branch_id', $branch->id)
+            ->where('status', '!=', 'paid')
+            ->get(['bill_number', 'supplier_name', 'due_date', 'amount_minor', 'paid_minor', 'status']);
+
+        $bills = [];
+        $overdueMinor = 0;
+        $withinHorizonMinor = 0;
+        $beyondHorizonMinor = 0;
+        $billDueTo = $asOfDate->addDays($horizonDays)->toDateString();
+
+        foreach ($billRows as $bill) {
+            $outstanding = max(0, (int) $bill->amount_minor - (int) $bill->paid_minor);
+            $state = $bill->due_date < $asOfDate->toDateString()
+                ? 'overdue'
+                : ($bill->due_date <= $billDueTo ? 'within_horizon' : 'beyond_horizon');
+
+            if ($state === 'overdue') {
+                $overdueMinor += $outstanding;
+            } elseif ($state === 'within_horizon') {
+                $withinHorizonMinor += $outstanding;
+            } else {
+                $beyondHorizonMinor += $outstanding;
+            }
+
+            $bills[] = [
+                'bill_number' => (string) $bill->bill_number,
+                'supplier_name' => (string) $bill->supplier_name,
+                'due_date' => (string) $bill->due_date,
+                'outstanding_minor' => $outstanding,
+                'state' => $state,
+            ];
+        }
+
+        usort($bills, static fn (array $left, array $right): int => [$left['state'], $left['due_date']] <=> [$right['state'], $right['due_date']]);
+
+        $billsToPayMinor = $overdueMinor + $withinHorizonMinor + $beyondHorizonMinor;
+
+        return [
+            'history_window_days' => $historyDays,
+            'horizon_days' => $horizonDays,
+            'history_from' => $asOfDate->subDays($historyDays)->toDateString(),
+            'history_to' => $asOfDate->toDateString(),
+            'inflow' => [
+                'paid_sales_minor' => $paidSalesMinor,
+                'manual_money_in_minor' => $manualInMinor,
+                'total_minor' => $paidSalesMinor + $manualInMinor,
+                'average_daily_minor' => (int) round(($paidSalesMinor + $manualInMinor) / $historyDays),
+                'excludes' => 'Receivable collections and opening balances are not counted here.',
+            ],
+            'outflow' => [
+                'money_out_minor' => $outMinor,
+                'average_daily_minor' => (int) round($outMinor / $historyDays),
+                'excludes' => 'Transfers to other branches and one-off balance adjustments are not counted here.',
+            ],
+            'bills' => $bills,
+            'bills_within_horizon_minor' => $withinHorizonMinor,
+            'bills_overdue_minor' => $overdueMinor,
+            'bills_beyond_horizon_minor' => $beyondHorizonMinor,
+            'bills_to_pay_minor' => $billsToPayMinor,
+            'unpaid_expenses_minor' => $unpaidExpensesMinor,
+            'cash_target_minor' => $billsToPayMinor + $unpaidExpensesMinor,
+            'projection_formula' => 'Beginning cash + (average daily inflow - average daily outflow) x horizon days - bills due within the horizon.',
         ];
     }
 

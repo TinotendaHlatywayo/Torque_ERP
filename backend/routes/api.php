@@ -14,6 +14,7 @@ use App\Http\Controllers\Api\CmsContentController;
 use App\Http\Controllers\Api\CmsSiteContentController;
 use App\Http\Controllers\Api\CustomerController;
 use App\Http\Controllers\Api\CustomerRequestController;
+use App\Http\Controllers\Api\DashboardCommandCentreController;
 use App\Http\Controllers\Api\DashboardMetricsController;
 use App\Http\Controllers\Api\DemoController;
 use App\Http\Controllers\Api\DisciplinaryRecordController;
@@ -488,6 +489,9 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
             Route::get('/analytics/revenue-forecast', [BranchAnalyticsController::class, 'revenueForecast'])
                 ->middleware('branch.permission:branch.finance.view');
             Route::get('/dashboard/v2', [DashboardMetricsController::class, 'show']);
+            Route::get('/dashboard/overview', [DashboardCommandCentreController::class, 'overview']);
+            Route::get('/dashboard/sales', [DashboardCommandCentreController::class, 'sales']);
+            Route::get('/dashboard/inventory', [DashboardCommandCentreController::class, 'inventory']);
             Route::post('/sync/upload', [SyncController::class, 'upload'])
                 ->middleware('branch.permission:branch.sales.create');
             Route::get('/sync/status', [SyncController::class, 'status'])

@@ -1,51 +1,74 @@
-import { useEffect, useState, type ReactNode } from "react"
-import { useMutation, useQueryClient } from "@tanstack/react-query"
-import { Link, NavLink, useNavigate } from "react-router-dom"
-import { ArrowLeftRight, BarChart3, Boxes, CalendarClock, ExternalLink, FileText, Gift, Hammer, LayoutDashboard, ListChecks, LogOut, Package, Receipt, RefreshCw, Search, ShoppingCart, UserCog, UserRound, Users, Wallet, Warehouse, Wrench } from "lucide-react"
-import { Button } from "@/components/ui/button"
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom"
+import gsap from "gsap"
+import { useGSAP } from "@gsap/react"
+import { ArrowLeftRight, BarChart3, Bell, Boxes, CalendarClock, ChevronDown, ExternalLink, FileText, Gift, Hammer, LayoutDashboard, ListChecks, Menu, Moon, Package, PanelLeft, Receipt, RefreshCw, Search, ShoppingCart, UserCog, UserRound, Users, Wallet, Warehouse, Wrench, type LucideIcon } from "lucide-react"
 import { CommandMenu, type CommandItem } from "@/components/ui/command-menu"
-import { Select } from "@/components/ui/select"
+import { useActiveBranch } from "@/hooks/useActiveBranch"
 import { useMe } from "@/hooks/useMe"
 import { useTheme, type Theme } from "@/contexts/ThemeContext"
 import api from "@/lib/api"
 import { apiErrorMessage } from "@/lib/apiErrors"
 import { cn } from "@/lib/utils"
+import { fetchDashboardOverview, type AttentionItem, type OverviewResponse } from "@/lib/dashboardOverview"
 import { getPendingCount, OFFLINE_CHANGED_EVENT, SYNC_COMPLETE_EVENT } from "@/lib/offlineEngine"
 
+type NavItem = { to: string; label: string; end?: boolean; icon: LucideIcon }
 
-const baseNavItems = [
-  { to: "/app", label: "Dashboard", end: true, icon: LayoutDashboard },
-  { to: "/app/analytics", label: "Financial analytics", end: false, icon: BarChart3 },
-  { to: "/app/inventory-intelligence", label: "Inventory intelligence", end: false, icon: Boxes },
-  { to: "/app/products", label: "Products", end: false, icon: Package },
-  { to: "/app/catalogue-search", label: "Catalogue search", end: false, icon: Search },
-  { to: "/app/customers", label: "Customers", end: false, icon: Users },
-  { to: "/app/loyalty", label: "Loyalty and win-back", end: false, icon: Gift },
-  { to: "/app/stock", label: "Stock", end: false, icon: Warehouse },
-  { to: "/app/transfers", label: "Stock transfers", end: false, icon: ArrowLeftRight },
-  { to: "/app/pos", label: "POS", end: false, icon: ShoppingCart },
-  { to: "/app/sales", label: "Sales history", end: false, icon: Receipt },
-  { to: "/app/reservations", label: "Online reservations", end: false, icon: CalendarClock },
-  { to: "/app/customer-requests", label: "Missed sales", end: false, icon: FileText },
-  { to: "/app/sync", label: "Sync center", end: false, icon: RefreshCw },
-  { to: "/app/users", label: "Users and roles", end: false, icon: UserCog },
-  { to: "/app/employees", label: "Employees", end: false, icon: UserRound },
-  { to: "/app/hr", label: "HR records", end: false, icon: FileText },
-  { to: "/app/payroll", label: "Payroll", end: false, icon: Wallet },
-  { to: "/app/tasks", label: "Tasks", end: false, icon: ListChecks },
-  { to: "/app/jobs", label: "Workshop jobs", end: false, icon: Wrench },
-  { to: "/app/assets", label: "Assets and maintenance", end: false, icon: Hammer },
+const navGroups: { label: string; items: NavItem[] }[] = [
+  {
+    label: "Overview",
+    items: [
+      { to: "/app", label: "Dashboard", end: true, icon: LayoutDashboard },
+      { to: "/app/analytics", label: "Financial analytics", icon: BarChart3 },
+      { to: "/app/inventory-intelligence", label: "Inventory intelligence", icon: Boxes },
+    ],
+  },
+  {
+    label: "Sales",
+    items: [
+      { to: "/app/pos", label: "POS", icon: ShoppingCart },
+      { to: "/app/sales", label: "Sales history", icon: Receipt },
+      { to: "/app/reservations", label: "Online reservations", icon: CalendarClock },
+      { to: "/app/customer-requests", label: "Missed sales", icon: FileText },
+      { to: "/app/customers", label: "Customers", icon: Users },
+      { to: "/app/loyalty", label: "Loyalty and win-back", icon: Gift },
+    ],
+  },
+  {
+    label: "Stock",
+    items: [
+      { to: "/app/products", label: "Products", icon: Package },
+      { to: "/app/catalogue-search", label: "Catalogue search", icon: Search },
+      { to: "/app/stock", label: "Stock", icon: Warehouse },
+      { to: "/app/transfers", label: "Stock transfers", icon: ArrowLeftRight },
+    ],
+  },
+  {
+    label: "Operations",
+    items: [
+      { to: "/app/jobs", label: "Workshop jobs", icon: Wrench },
+      { to: "/app/tasks", label: "Tasks", icon: ListChecks },
+      { to: "/app/assets", label: "Assets and maintenance", icon: Hammer },
+    ],
+  },
+  {
+    label: "People",
+    items: [
+      { to: "/app/employees", label: "Employees", icon: UserRound },
+      { to: "/app/hr", label: "HR records", icon: FileText },
+      { to: "/app/payroll", label: "Payroll", icon: Wallet },
+    ],
+  },
+  {
+    label: "System",
+    items: [
+      { to: "/app/users", label: "Users and roles", icon: UserCog },
+      { to: "/app/sync", label: "Sync center", icon: RefreshCw },
+    ],
+  },
 ]
-
-function navClass({ isActive }: { isActive: boolean }) {
-  return cn(
-    "group flex min-h-11 shrink-0 items-center gap-3 rounded-lg px-3 py-2 text-sm font-semibold transition-colors duration-200",
-    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-signal focus-visible:ring-offset-2",
-    isActive
-      ? "bg-brand-ink text-white shadow-sm"
-      : "text-brand-muted hover:bg-brand-surface hover:text-brand-ink",
-  )
-}
 
 const THEME_OPTIONS: { value: Theme; label: string }[] = [
   { value: "light", label: "Light" },
@@ -53,23 +76,183 @@ const THEME_OPTIONS: { value: Theme; label: string }[] = [
   { value: "solarized", label: "Solarised" },
 ]
 
-export function AppShell({ children }: { children: ReactNode }) {
-  useEffect(() => {
-    document.title = 'Workspace | TMS'
-  }, [])
+const ease = "cubic-bezier(.3,1.25,.4,1)"
 
+const appChromeStyles = `
+.dash-root{color-scheme:light;--bg:#edf2f2;--card:#fff;--ink:#0d2b2b;--mute:#587070;--line:#d5e2e1;--teal:#0f7c78;--amber:#e08a0b;--red:#c7372b;--green:#178752;display:flex;min-height:100vh;background:var(--bg);color:var(--ink);font-family:Barlow,system-ui,sans-serif}
+.dash-root[data-theme=dark]{color-scheme:dark;--bg:#091718;--card:#112426;--ink:#e8f3f2;--mute:#94adac;--line:#233f40;--teal:#34bab0;--amber:#f5a83c;--red:#f4796a;--green:#4ccf8b}
+.dash-root *{box-sizing:border-box}
+.dash-root nav{width:215px;flex:none;background:#062524;color:#cde2e0;height:100vh;position:sticky;top:0;display:flex;flex-direction:column;transition:width .35s ${ease};z-index:20}
+.dash-root nav .brand{display:flex;gap:10px;align-items:center;padding:14px;min-width:0}
+.dash-root nav .logo{width:40px;height:40px;border-radius:12px;background:var(--teal);color:#fff;display:grid;place-items:center;font:700 19px 'Barlow Condensed',sans-serif;flex:none}
+.dash-root nav .brand strong{display:block;color:#fff;font-size:14px;line-height:1.2;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dash-root nav .brand small{display:block;opacity:.6;font-size:12px}
+.dash-root nav .find{margin:0 12px 6px;padding:8px 12px;border-radius:9px;border:1px solid #ffffff1f;background:#ffffff0d;color:#fff;min-width:0;width:calc(100% - 24px);font:inherit}
+.dash-root nav .find::placeholder{color:#8fb3b1}
+.dash-root .tz-nav{flex:1;overflow:hidden auto;padding:4px 10px 16px;position:relative;scrollbar-width:thin;scrollbar-color:#ffffff22 transparent}
+.dash-root .pill{position:absolute;left:10px;right:10px;top:0;height:38px;border-radius:10px;background:var(--teal);transition:transform .45s ${ease},opacity .2s;pointer-events:none;opacity:0}
+.dash-root .pill::after{content:"";position:absolute;left:-10px;top:8px;bottom:8px;width:4px;border-radius:0 4px 4px 0;background:var(--amber)}
+.dash-root .tz-group>button{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;padding:14px 10px 6px;color:#7fa5a3;font-size:12.5px;font-weight:600;background:none;border:0;cursor:pointer;font-family:inherit}
+.dash-root .tz-group>button svg{width:14px;height:14px;transition:transform .3s}
+.dash-root .tz-group.shut>button svg{transform:rotate(-90deg)}
+.dash-root .tz-list{display:grid;grid-template-rows:1fr;transition:grid-template-rows .3s}
+.dash-root .tz-group.shut .tz-list{grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows .3s,visibility 0s .3s}
+.dash-root .tz-list>div{overflow:hidden}
+.dash-root .tz-item{position:relative;display:flex;align-items:center;gap:11px;width:100%;height:38px;padding:0 11px;border-radius:10px;text-align:left;white-space:nowrap;color:inherit;text-decoration:none;background:none;border:0;cursor:pointer;font:inherit;transition:background .2s,color .2s}
+.dash-root .tz-item:hover{background:#ffffff0f;color:#fff}
+.dash-root .tz-item.on{color:#fff;background:none}
+.dash-root .tz-item svg{width:17px;height:17px;flex:none;stroke-width:1.8}
+.dash-root .tz-item span{flex:1;overflow:hidden;text-overflow:ellipsis}
+.dash-root .tz-item .badge{font:600 11.5px Barlow,sans-serif;font-style:normal;background:var(--amber);color:#1d1400;border-radius:20px;padding:1px 7px;flex:none}
+.dash-root.mini nav{width:70px}
+.dash-root.mini nav .brand div:not(.logo),.dash-root.mini nav .find,.dash-root.mini .tz-item span,.dash-root.mini .tz-group>button{display:none}
+.dash-root.mini .tz-group{border-top:1px solid #ffffff14;padding-top:6px;margin-top:6px}
+.dash-root.mini .tz-group.shut .tz-list,.dash-root.mini .tz-list{grid-template-rows:1fr;visibility:visible}
+.dash-root.mini .tz-item .badge{position:absolute;top:3px;right:3px;width:8px;height:8px;padding:0;font-size:0;overflow:hidden}
+.dash-root.mini .pill{left:8px;right:8px}
+.dash-root .shade{position:fixed;inset:0;background:#0008;z-index:19;display:none}
+.dash-root.drawer .shade{display:block}
+.dash-root .dash-app{flex:1;min-width:0;display:flex;flex-direction:column}
+.dash-root .app-main{width:100%;max-width:1400px;margin:0 auto;padding:24px 16px}
+.dash-root .dash-header{background:#082f2e;color:#fff;padding:12px 22px 0;--line:#3a6664}
+.dash-root .dash-app > .dash-topbar{position:sticky;top:0;z-index:15}
+.dash-root .bar{display:flex;align-items:center;gap:10px}
+.dash-root .title{flex:1;min-width:0}
+.dash-root .dash-header h1{font:700 27px/1.05 'Barlow Condensed',sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dash-root .title p{font-size:13px;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dash-root .dash-btn{height:36px;min-width:36px;padding:0 10px;border:1px solid #ffffff30;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;gap:8px;position:relative;text-decoration:none;color:#fff;background:none;cursor:pointer;font:inherit;transition:background .2s,transform .15s}
+.dash-root .dash-btn svg{width:18px;height:18px}
+.dash-root .dash-btn:hover{background:#ffffff14}
+.dash-root .dash-btn:active{transform:scale(.94)}
+.dash-root .dash-btn select{background:none;border:0;color:#fff;font:inherit;padding:0;cursor:pointer}
+.dash-root .dash-btn select option{color:#0d2b2b}
+.dash-root .dash-btn kbd{font:12px Barlow,sans-serif;background:#ffffff1c;border-radius:5px;padding:1px 6px}
+.dash-root .dash-btn .dot{position:absolute;top:-5px;right:-5px;background:var(--amber);color:#1d1400;border-radius:9px;font-size:11px;font-weight:600;padding:0 5px}
+.dash-root .net{font-size:13px;display:flex;align-items:center;gap:6px;white-space:nowrap}
+.dash-root .net::before{content:"";width:8px;height:8px;border-radius:50%;background:#5fe0c8}
+.dash-root .net.off::before{background:var(--amber);box-shadow:0 0 0 4px #f0a02044}
+.dash-root .sale{background:var(--amber);border-color:var(--amber);color:#1d1400;font-weight:600}
+.dash-root .sale:hover{background:#ffb53d}
+.dash-root .dash-menu{position:absolute;right:22px;top:64px;width:300px;max-width:calc(100vw - 32px);background:var(--card);color:var(--ink);border-radius:14px;padding:8px;box-shadow:0 18px 40px #0005;opacity:0;visibility:hidden;transform:translateY(-8px) scale(.97);transform-origin:top right;transition:.22s ${ease};z-index:30}
+.dash-root .dash-menu.open{opacity:1;visibility:visible;transform:none}
+.dash-root .dash-menu button{display:block;width:100%;text-align:left;padding:9px 10px;border-radius:8px;border:0;background:none;cursor:pointer;color:inherit;font:inherit}
+.dash-root .dash-menu button:hover{background:#0f7c7826}
+.dash-root .dash-menu button.urgent{box-shadow:inset 3px 0 #d8432f}
+.dash-root .dash-menu button b{display:block;font-size:13px}
+.dash-root .dash-menu button small{display:block;color:var(--mute);font-size:12px}
+.dash-root .dash-menu p{padding:10px;color:var(--mute);font-size:13px}
+.dash-root .dash-status{font-size:12px;color:#e1f0ef;padding:6px 8px}
+.dash-root .burger,.dash-root .fold{display:none}
+.dash-root :focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+@media(max-width:1000px){.dash-root .net{display:none}}
+@media(max-width:760px){
+  .dash-root nav{position:fixed;transform:translateX(-100%);visibility:hidden;transition:transform .3s ${ease},visibility .3s}
+  .dash-root.drawer nav{transform:none;visibility:visible}
+  .dash-root .burger{display:inline-flex}
+  .dash-root .fold,.dash-root .hide,.dash-root .dash-btn kbd{display:none}
+  .dash-root .dash-header,.dash-root .dash-tabbar{padding:10px 12px 0}
+  .dash-root .dash-menu{right:12px;top:56px}
+}
+@media(prefers-reduced-motion:reduce){.dash-root *{transition:none!important;animation:none!important}}
+`
+
+const dashboardShellStyles = `
+.dash-root{font:15px/1.4 Barlow,system-ui,sans-serif}
+.dash-root *{margin:0}
+.dash-root h1,.dash-root h2,.dash-root .n{font-family:'Barlow Condensed',Barlow,sans-serif;font-weight:700;line-height:1.05}
+.dash-root h2{font-size:22px;margin-bottom:8px}
+.dash-root .row{display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+.dash-root button,.dash-root input,.dash-root select{font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:6px;padding:6px 12px}
+.dash-root button{cursor:pointer}
+.dash-root .dash-btn,.dash-root select.dash-btn{border:1px solid #ffffff30;border-radius:10px;padding:0 10px;height:36px}
+.dash-root select.dash-btn{display:inline-block}
+.dash-root .tz-group>button{border:0;border-radius:0;padding:14px 10px 6px;background:none}
+.dash-root .dash-menu button{border:0;border-radius:8px;padding:9px 10px;height:auto}
+.dash-root .dash-menu p{border:0;padding:10px;height:auto}
+.dash-root .dash-tabbar{background:#082f2e;color:#fff;padding:14px 22px 0;--line:#3a6664}
+.dash-root .tabs{display:flex;align-items:flex-end}
+.dash-root .tabs button{border:0;border-radius:8px 8px 0 0;padding:10px 18px;font-weight:600}
+.dash-root .tabs .on{background:var(--bg);color:var(--ink)}
+.dash-root main{max-width:1280px;margin:0 auto;padding:18px;width:100%}
+.dash-root .page{display:none;grid-template-columns:repeat(12,1fr);gap:14px}
+.dash-root .page.on{display:grid}
+.dash-root .c{grid-column:span 6;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;min-width:0;box-shadow:0 8px 24px -18px #0008}
+.dash-root .s3{grid-column:span 3}.dash-root .s4{grid-column:span 4}.dash-root .s5{grid-column:span 5}.dash-root .s7{grid-column:span 7}.dash-root .s8{grid-column:span 8}.dash-root .s12{grid-column:span 12}
+.dash-root .hero{background:linear-gradient(135deg,#0f6f6b,#083c3a);color:#fff;border:0}
+.dash-root .bad{background:#a92d23;color:#fff;border:0}
+.dash-root .n{font-size:34px;font-variant-numeric:tabular-nums}.dash-root .hero .n{font-size:68px}.dash-root .big .n{font-size:52px}
+.dash-root small,.dash-root .mute{color:var(--mute);font-size:13px}.dash-root .hero small,.dash-root .bad small{color:#e1f0ef}
+.dash-root .red{color:var(--red)}.dash-root .green{color:var(--green)}
+.dash-root .b{display:grid;grid-template-columns:minmax(100px,1fr) 2fr 70px;gap:8px;align-items:center;margin-top:9px}
+.dash-root .b i{display:block;height:14px;border-radius:3px;background:var(--teal)}
+.dash-root svg{width:100%;height:auto;display:block}.dash-root svg text{fill:var(--mute);font-size:11px}
+.dash-root .scroll{max-height:440px;overflow:auto}
+.dash-root table{width:100%;border-collapse:collapse;white-space:nowrap}
+.dash-root th,.dash-root td{text-align:left;padding:8px;border-bottom:1px solid var(--line)}
+.dash-root th{position:sticky;top:0;background:var(--card);cursor:pointer}
+.dash-root .ctl{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:6px 0}
+.dash-root .ctl input{width:100%;border:0;padding:0;accent-color:var(--teal)}
+.dash-root .chip{padding:2px 9px;font-size:13px}.dash-root .sel{background:var(--teal)!important;color:#fff}
+.dash-root .cols{display:flex;gap:5px;align-items:flex-end;height:250px;overflow-x:auto;margin-top:12px}
+.dash-root .cols button{flex:1;min-width:30px;height:100%;border:0;padding:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;font-size:12px}
+.dash-root .cols i{width:100%;background:var(--teal);border-radius:4px 4px 0 0}
+.dash-root .cols span{writing-mode:vertical-rl;height:62px;margin-top:4px}
+.dash-root .cols .sel i{background:var(--amber)}.dash-root .cols .sel{background:none!important;color:var(--ink)}
+.dash-root .rv{display:grid;grid-template-columns:minmax(110px,1fr) 2fr 75px;gap:8px;align-items:center;width:100%;border:0;padding:3px;text-align:left}
+.dash-root .rv span:nth-child(2){display:flex;height:14px}.dash-root .rv i{background:var(--teal)}.dash-root .rv em{background:var(--green);opacity:.55}
+.dash-root .lanes{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.dash-root .lane{background:var(--bg);border-radius:10px;padding:10px;border-top:4px solid var(--u)}
+.dash-root .lane h3{font-size:15px;color:var(--u);margin:0 2px 8px}
+.dash-root .job{display:grid;grid-template-columns:76px minmax(0,1fr);gap:10px;align-items:center;background:var(--card);color:inherit;text-decoration:none;border:1px solid var(--line);border-radius:8px;padding:10px;margin-top:8px}
+.dash-root .job:hover{border-color:var(--u)}
+.dash-root .job .n{color:var(--u);text-align:center;font-size:30px}.dash-root .job small{display:block}
+.dash-root .pips{display:flex;gap:3px;margin-top:6px}
+.dash-root .pips i{height:6px;flex:1;max-width:22px;border-radius:3px;background:var(--line)}
+.dash-root .pips .f{background:var(--u)}
+@media(max-width:900px){.dash-root .c{grid-column:span 12}.dash-root .s3{grid-column:span 6}.dash-root .hero .n{font-size:52px}.dash-root .n{font-size:28px}.dash-root .ctl{grid-template-columns:1fr}.dash-root .lanes{grid-template-columns:1fr}.dash-root main{padding:14px}}
+`
+
+gsap.registerPlugin(useGSAP)
+
+function readMini() {
+  try {
+    return localStorage.getItem("tms-mini") === "1" && window.innerWidth > 760
+  } catch {
+    return false
+  }
+}
+
+export function AppShell({ children }: { children: ReactNode }) {
   const [logoutError, setLogoutError] = useState("")
   const [returnError, setReturnError] = useState("")
   const [commandOpen, setCommandOpen] = useState(false)
   const [scrollProgress, setScrollProgress] = useState(0)
   const [online, setOnline] = useState(() => navigator.onLine)
   const [pendingOffline, setPendingOffline] = useState(getPendingCount)
+  const [mini, setMini] = useState(false)
+  const [drawer, setDrawer] = useState(false)
+  const [filter, setFilter] = useState("")
+  const [shutGroups, setShutGroups] = useState<string[]>([])
+  const [alertsOpen, setAlertsOpen] = useState(false)
+  const location = useLocation()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const meQuery = useMe()
+  const { activeBranch, branches, setActiveBranch } = useActiveBranch()
   const { theme, setTheme } = useTheme()
-  const activeBranch = meQuery.data?.branches[0] ?? null
   const hasPlatformAccess = Boolean(meQuery.data?.user.is_platform_admin) || (meQuery.data?.platform_permissions.length ?? 0) > 0
+  const isDashboard = location.pathname === "/app"
+  const listRef = useRef<HTMLDivElement>(null)
+  const pillRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    setMini(readMini())
+  }, [])
+
+  useEffect(() => {
+    const title = navGroups.flatMap((group) => group.items).find((item) => (item.end ? location.pathname === item.to : location.pathname.startsWith(item.to)))?.label
+    document.title = `${title ?? "Workspace"} | TMS`
+  }, [location.pathname])
 
   useEffect(() => {
     const updateProgress = () => {
@@ -86,16 +269,36 @@ export function AppShell({ children }: { children: ReactNode }) {
     }
   }, [])
 
+  const toggleMini = useCallback(() => {
+    setMini((current) => {
+      const next = !current
+      try {
+        localStorage.setItem("tms-mini", next ? "1" : "")
+      } catch {
+        /* storage unavailable */
+      }
+      return next
+    })
+  }, [])
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault()
         setCommandOpen(true)
       }
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "b") {
+        event.preventDefault()
+        toggleMini()
+      }
+      if (event.key === "Escape") {
+        setAlertsOpen(false)
+        setDrawer(false)
+      }
     }
     window.addEventListener("keydown", onKeyDown)
     return () => window.removeEventListener("keydown", onKeyDown)
-  }, [])
+  }, [toggleMini])
 
   useEffect(() => {
     const handleOnline = () => {
@@ -116,10 +319,93 @@ export function AppShell({ children }: { children: ReactNode }) {
     }
   }, [queryClient])
 
-  const navItems = baseNavItems
+  const overviewQuery = useQuery({
+    queryKey: ['dashboard-overview', activeBranch?.id],
+    queryFn: async () => {
+      if (!activeBranch) throw new Error('No active branch')
+      return fetchDashboardOverview(activeBranch.id)
+    },
+    enabled: Boolean(activeBranch),
+    retry: false,
+    staleTime: 60_000,
+  })
+
+  const overview: OverviewResponse | undefined = overviewQuery.data
+
+  const alerts = useMemo<AttentionItem[]>(() => {
+    if (!overview) return []
+    return [...overview.attention.do_today, ...overview.attention.this_week]
+  }, [overview])
+
+  const navBadges = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const item of alerts) {
+      const amount = typeof item.count === 'number' && item.count > 0 ? item.count : 1
+      counts.set(item.href, (counts.get(item.href) ?? 0) + amount)
+    }
+    return counts
+  }, [alerts])
+
+  const visibleGroups = useMemo(() => {
+    const needle = filter.trim().toLowerCase()
+    if (!needle) return navGroups
+    return navGroups
+      .map((group) => ({ ...group, items: group.items.filter((item) => item.label.toLowerCase().includes(needle)) }))
+      .filter((group) => group.items.length > 0)
+  }, [filter])
+
+  const movePill = useCallback(() => {
+    const list = listRef.current
+    const pill = pillRef.current
+    if (!list || !pill) return
+    const active = list.querySelector<HTMLElement>(".tz-item.on")
+    if (!active || mini || !active.getClientRects().length) {
+      pill.style.opacity = "0"
+      return
+    }
+    const listRect = list.getBoundingClientRect()
+    const rect = active.getBoundingClientRect()
+    pill.style.opacity = "1"
+    pill.style.height = `${rect.height}px`
+    pill.style.transform = `translateY(${rect.top - listRect.top + list.scrollTop}px)`
+  }, [mini])
+
+  useEffect(() => {
+    movePill()
+    window.addEventListener("resize", movePill)
+    const list = listRef.current
+    list?.addEventListener("scroll", movePill, { passive: true })
+    document.fonts?.ready.then(() => movePill()).catch(() => undefined)
+    return () => {
+      window.removeEventListener("resize", movePill)
+      list?.removeEventListener("scroll", movePill)
+    }
+  }, [movePill, location.pathname, filter, shutGroups, drawer, alerts.length])
+
+  useEffect(() => {
+    if (!alertsOpen) return
+    const onDocumentClick = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null
+      if (!target?.closest(".dash-menu,.dash-alert-trigger")) setAlertsOpen(false)
+    }
+    document.addEventListener("click", onDocumentClick)
+    return () => document.removeEventListener("click", onDocumentClick)
+  }, [alertsOpen])
+
+  const shellRef = useRef<HTMLDivElement>(null)
+  useGSAP(
+    () => {
+      const mm = gsap.matchMedia()
+      mm.add('(prefers-reduced-motion: no-preference)', () => {
+        gsap.from('.tz-item', { x: -8, opacity: 0, duration: 0.3, stagger: 0.015, ease: 'power2.out', clearProps: 'all' })
+        gsap.from('.bar > *', { y: -8, opacity: 0, duration: 0.35, stagger: 0.04, ease: 'power2.out', clearProps: 'all' })
+      })
+    },
+    { scope: shellRef },
+  )
 
   const commandItems: CommandItem[] = [
-    ...navItems.map((item) => ({ label: item.label, href: item.to, group: "Workspace" })),
+    ...navGroups.flatMap((group) => group.items.map((item) => ({ label: item.label, href: item.to, group: group.label }))),
     ...(hasPlatformAccess ? [{ label: "Platform console", href: "/platform", group: "System", keywords: "admin branches users settings" }] : []),
     { label: "Public website", href: "/", group: "System", keywords: "storefront shop" },
   ]
@@ -151,125 +437,184 @@ export function AppShell({ children }: { children: ReactNode }) {
     },
   })
 
+  const dashTheme = theme === 'dark' ? 'dark' : 'light'
+  const today = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Harare' }).format(new Date())
+
   return (
-    <div className="min-h-screen bg-background">
-      <a href="#main-content" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded-md focus:border focus:bg-card focus:px-4 focus:py-2">
-        Skip to main content
-      </a>
-      <div
-        className="fixed inset-x-0 top-0 z-[60] h-1 bg-brand-signal transition-[width] duration-150 motion-reduce:transition-none"
-        style={{ width: `${scrollProgress}%` }}
-        aria-hidden="true"
-      />
-      <header className="sticky top-0 z-50 border-b border-brand-line bg-card/95 shadow-sm backdrop-blur">
-        <div className="mx-auto flex w-full max-w-[1800px] items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
-          <div className="flex min-w-0 items-center gap-4">
-            <Link to="/" className="inline-flex min-h-11 items-center gap-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-signal">
-              <img src="/tms-logo-transparent.png" alt="Taziva Motor Spares" className="h-14 w-auto max-w-[190px] object-contain" />
-            </Link>
-            <Link to="/" className="hidden items-center gap-1.5 text-sm font-semibold text-brand-muted transition-colors hover:text-brand-signal-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-signal sm:inline-flex">
-              Website <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-            </Link>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" variant="outline" className="hidden min-h-11 min-w-[220px] justify-between gap-3 px-4 sm:inline-flex" onClick={() => setCommandOpen(true)}>
-              <span className="inline-flex items-center gap-2 text-brand-muted">
-                <Search className="h-4 w-4" aria-hidden="true" />
-                Jump to...
-              </span>
-              <kbd className="rounded border border-brand-line bg-brand-surface px-1.5 py-0.5 text-[10px] font-bold text-brand-muted">⌘K</kbd>
-            </Button>
-            <Select id="theme-select" value={theme} onChange={(event) => setTheme(event.target.value as Theme)} aria-label="Display mode" className="h-11 w-36">
-              {THEME_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>{option.label}</option>
-              ))}
-            </Select>
-            {activeBranch ? (
-              <div className="hidden min-h-11 items-center rounded-xl border border-brand-line bg-brand-surface/70 px-3 py-1.5 lg:flex">
-                <p className="max-w-[220px] truncate text-sm font-semibold text-brand-ink">{activeBranch.name}</p>
-              </div>
-            ) : null}
-        {(!online || pendingOffline > 0) ? (
-          <div role="status" className="border-b border-brand-signal/30 bg-brand-signal/10 px-4 py-2 text-center text-sm font-semibold text-brand-signal-deep">
-            {online
-              ? `Syncing ${pendingOffline} offline operation${pendingOffline === 1 ? '' : 's'}...`
-              : `Offline mode — the interface stays available; ${pendingOffline} operation${pendingOffline === 1 ? '' : 's'} saved on this device and will sync automatically when you reconnect.`}
-          </div>
-        ) : null}
-        {meQuery.data?.impersonation.active ? (
-
-              <Button
-                type="button"
-                variant="signal"
-                className="min-h-11"
-                disabled={returnMutation.isPending}
-                onClick={() => {
-                  setReturnError("")
-                  returnMutation.mutate()
-                }}
-              >
-                {returnMutation.isPending ? "Returning..." : "Back to platform"}
-              </Button>
-            ) : null}
-
-            <div className="ml-4 flex items-center gap-3 border-l border-brand-line pl-4 sm:ml-8 sm:pl-6">
-              <Button
-                type="button"
-                variant="ghost"
-                className="min-h-11 gap-2 px-3 text-brand-muted hover:text-brand-ink"
-                disabled={logoutMutation.isPending}
-                onClick={() => {
-                  setLogoutError("")
-                  logoutMutation.mutate()
-                }}
-              >
-                <LogOut className="h-4 w-4" aria-hidden="true" />
-                <span className="hidden sm:inline">{logoutMutation.isPending ? "Signing out..." : "Sign out"}</span>
-              </Button>
+    <>
+      <style>{appChromeStyles}{isDashboard ? dashboardShellStyles : ""}</style>
+      <div className={cn("dash-root", mini && "mini", drawer && "drawer")} data-theme={dashTheme} ref={shellRef}>
+        <a href="#main-content" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded-md focus:border focus:bg-card focus:px-4 focus:py-2">
+          Skip to main content
+        </a>
+        <div
+          className="fixed inset-x-0 top-0 z-[60] h-1 bg-brand-signal transition-[width] duration-150 motion-reduce:transition-none"
+          style={{ width: `${scrollProgress}%` }}
+          aria-hidden="true"
+        />
+        <nav aria-label="Main">
+          <div className="brand">
+            <div className="logo" aria-hidden="true">TM</div>
+            <div>
+              <strong>{activeBranch?.name ?? "TMS"}</strong>
+              <small>{activeBranch?.code ?? "No branch"}</small>
             </div>
           </div>
-        </div>
-        {(logoutError || returnError) ? (
-          <div role="alert" className="container mx-auto px-4 pb-3 text-sm font-bold text-destructive">
-            {logoutError || returnError}
-          </div>
-        ) : null}
-        {meQuery.data?.impersonation.active ? (
-          <div className="border-b border-brand-signal/30 bg-brand-signal/10 px-4 py-2 text-center text-sm font-bold text-brand-signal-deep">
-            Viewing {activeBranch?.name ?? "a branch workspace"} through platform access.
-          </div>
-        ) : null}
-      </header>
-
-      <div className="flex flex-col md:flex-row">
-        <aside className="w-full border-b border-brand-line bg-card md:sticky md:top-[73px] md:h-[calc(100vh-73px)] md:w-64 md:shrink-0 md:self-start md:overflow-y-auto md:border-b-0 md:border-r" aria-label="Sidebar">
-          <div className="px-4 pb-4 pt-5">
-            {activeBranch ? (
-              <div className="mt-4">
-                <p className="truncate text-sm font-semibold text-brand-ink">{activeBranch.name}</p>
-                <p className="mt-0.5 text-xs font-medium text-brand-muted">{activeBranch.code}</p>
-              </div>
-            ) : null}
-          </div>
-          <nav className="flex gap-1.5 overflow-x-auto px-3 pb-3 md:flex-col md:gap-0.5 md:overflow-visible md:px-2 md:pb-4">
-            {navItems.map((item) => {
-              const Icon = item.icon
+          <input
+            className="find"
+            type="search"
+            value={filter}
+            onChange={(event) => setFilter(event.target.value)}
+            placeholder="Filter menu"
+            aria-label="Filter menu"
+          />
+          <div className="tz-nav" ref={listRef}>
+            <div className="pill" ref={pillRef} aria-hidden="true" />
+            {visibleGroups.map((group) => {
+              const shut = shutGroups.includes(group.label)
               return (
-                <NavLink key={item.to} to={item.to} end={item.end} className={navClass}>
-                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span className="whitespace-nowrap md:truncate">{item.label}</span>
-                </NavLink>
+                <div key={group.label} className={cn("tz-group", shut && "shut")}>
+                  <button
+                    type="button"
+                    aria-expanded={!shut}
+                    onClick={() => setShutGroups((current) => (current.includes(group.label) ? current.filter((label) => label !== group.label) : [...current, group.label]))}
+                  >
+                    {group.label}
+                    <ChevronDown aria-hidden="true" />
+                  </button>
+                  <div className="tz-list">
+                    <div>
+                      {group.items.map((item) => {
+                        const Icon = item.icon
+                        const badge = navBadges.get(item.to)
+                        return (
+                          <NavLink
+                            key={item.to}
+                            to={item.to}
+                            end={item.end}
+                            title={mini ? item.label : undefined}
+                            onClick={() => setDrawer(false)}
+                            className={({ isActive }) => cn("tz-item", isActive && "on")}
+                          >
+                            <Icon aria-hidden="true" />
+                            <span>{item.label}</span>
+                            {badge ? <i className="badge">{badge}</i> : null}
+                          </NavLink>
+                        )
+                      })}
+                    </div>
+                  </div>
+                </div>
               )
             })}
-          </nav>
-        </aside>
-        <main id="main-content" className="min-w-0 flex-1" tabIndex={-1}>
-          <div className="mx-auto w-full max-w-[1400px] animate-fade-up px-4 py-6 sm:px-6">{children}</div>
-        </main>
+            {visibleGroups.length === 0 ? <p style={{ padding: "10px 12px", color: "#7fa5a3", fontSize: "13px" }}>No page matches. Try a shorter word.</p> : null}
+          </div>
+        </nav>
+        <div className="shade" onClick={() => setDrawer(false)} aria-hidden="true" />
+        <div className="dash-app">
+          <header className="dash-header dash-topbar">
+            <div className="bar">
+              <button type="button" className="dash-btn burger" aria-label="Open menu" onClick={() => setDrawer(true)}>
+                <Menu aria-hidden="true" />
+              </button>
+              <button type="button" className="dash-btn fold" aria-label="Collapse sidebar" title="Collapse sidebar (Ctrl+B)" onClick={toggleMini}>
+                <PanelLeft aria-hidden="true" />
+              </button>
+              <div className="title">
+                <h1>Taziva Motor Spares</h1>
+                <p>{activeBranch ? `${activeBranch.name}, ` : ""}{today}</p>
+              </div>
+              <span className={cn("net", !online && "off")} role="status">{online ? "Online" : "Offline"}</span>
+              <Link to="/app/pos" className="dash-btn sale" onClick={() => setDrawer(false)}>
+                + <span className="hide">New sale</span>
+              </Link>
+              <button type="button" className="dash-btn" onClick={() => setCommandOpen(true)} aria-label="Jump to a page">
+                <Search aria-hidden="true" />
+                <span className="hide">Jump to...</span>
+                <kbd className="hide">Ctrl K</kbd>
+              </button>
+              <button
+                type="button"
+                className={cn("dash-btn", "dash-alert-trigger")}
+                aria-label="Alerts"
+                aria-expanded={alertsOpen}
+                onClick={() => setAlertsOpen((open) => !open)}
+              >
+                <Bell aria-hidden="true" />
+                {alerts.length > 0 ? <span className="dot">{alerts.length}</span> : null}
+              </button>
+              <button
+                type="button"
+                className="dash-btn"
+                aria-label={`Display mode: ${THEME_OPTIONS.find((option) => option.value === theme)?.label ?? theme}. Switch display mode`}
+                title="Switch display mode"
+                onClick={() => {
+                  const index = THEME_OPTIONS.findIndex((option) => option.value === theme)
+                  setTheme(THEME_OPTIONS[(index + 1) % THEME_OPTIONS.length].value)
+                }}
+              >
+                <Moon aria-hidden="true" />
+              </button>
+              {branches.length > 1 && activeBranch ? (
+                <select
+                  aria-label="Active branch"
+                  className="dash-btn hide"
+                  value={activeBranch.id}
+                  onChange={(event) => setActiveBranch(event.target.value)}
+                >
+                  {branches.map((option) => (
+                    <option key={option.id} value={option.id}>{option.name}</option>
+                  ))}
+                </select>
+              ) : null}
+              <a className="dash-btn hide" href="/">Website <ExternalLink aria-hidden="true" /></a>
+              {meQuery.data?.impersonation.active ? (
+                <button type="button" className="dash-btn hide" disabled={returnMutation.isPending} onClick={() => { setReturnError(""); returnMutation.mutate() }}>
+                  {returnMutation.isPending ? "Returning..." : "Back to platform"}
+                </button>
+              ) : null}
+              <button type="button" className="dash-btn hide" disabled={logoutMutation.isPending} onClick={() => { setLogoutError(""); logoutMutation.mutate() }}>
+                {logoutMutation.isPending ? "Signing out..." : "Sign out"}
+              </button>
+            </div>
+            <div className={cn("dash-menu", alertsOpen && "open")} id="alerts">
+              {alerts.length > 0 ? (
+                alerts.map((alert) => (
+                  <button
+                    key={alert.key}
+                    type="button"
+                    className={cn(alert.lane === "do_today" && "urgent")}
+                    onClick={() => {
+                      setAlertsOpen(false)
+                      navigate(alert.href)
+                    }}
+                  >
+                    <b>{alert.title}</b>
+                    <small>{alert.detail}</small>
+                  </button>
+                ))
+              ) : (
+                <p>{overviewQuery.isLoading ? "Loading alerts..." : "Nothing needs your attention right now."}</p>
+              )}
+            </div>
+            {(logoutError || returnError) ? (
+              <div role="alert" style={{ color: '#f4796a', padding: '6px 0', fontSize: '13px' }}>{logoutError || returnError}</div>
+            ) : null}
+            {meQuery.data?.impersonation.active ? (
+              <div className="dash-status">Viewing {activeBranch?.name ?? "a branch workspace"} through platform access.</div>
+            ) : null}
+            {(!online || pendingOffline > 0) ? (
+              <div className="dash-status" role="status">
+                {online
+                  ? `Syncing ${pendingOffline} offline operation${pendingOffline === 1 ? "" : "s"}...`
+                  : `Offline mode — ${pendingOffline} operation${pendingOffline === 1 ? "" : "s"} saved on this device will sync when you reconnect.`}
+              </div>
+            ) : null}
+          </header>
+          {isDashboard ? children : <main id="main-content" tabIndex={-1} className="app-main animate-fade-up">{children}</main>}
+        </div>
+        <CommandMenu open={commandOpen} onOpenChange={setCommandOpen} items={commandItems} />
       </div>
-
-      <CommandMenu open={commandOpen} onOpenChange={setCommandOpen} items={commandItems} />
-    </div>
+    </>
   )
 }

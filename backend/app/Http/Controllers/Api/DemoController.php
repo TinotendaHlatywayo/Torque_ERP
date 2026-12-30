@@ -43,6 +43,7 @@ use App\Models\Stocktake;
 use App\Models\StockTransfer;
 use App\Models\SupplierBill;
 use App\Models\SupplierBillPayment;
+use App\Models\SyncOperation;
 use App\Models\Task;
 use App\Models\Unit;
 use App\Models\User;
@@ -238,6 +239,7 @@ class DemoController extends Controller
         $this->seedTasks($branch, $actor, $users['manager']);
         $this->seedCustomerRequests($branch, $actor, $customers, $products);
         $this->seedMonthlyTarget($branch, $actor);
+        $this->seedSyncOperations($branch, $actor);
     }
 
     public function seedBranchEndpoint(Branch $branch): JsonResponse
@@ -1157,7 +1159,78 @@ class DemoController extends Controller
             }
         }
 
+        $lapsedCustomer = Customer::firstOrCreate(
+            ['branch_id' => $branch->id, 'phone' => '+263771000001'],
+            [
+                'name' => 'Demo Lapsed Trade',
+                'email' => 'lapsed@example.com',
+                'address' => 'Mutare, Zimbabwe',
+                'is_active' => true,
+            ],
+        );
+        $customers['LAPSED'] = $lapsedCustomer;
+
+        $lapsedKey = 'demo-sale:'.$branch->id.':lapsed';
+        $lapsedSale = Sale::where('branch_id', $branch->id)->where('idempotency_key', $lapsedKey)->first();
+
+        if (! $lapsedSale instanceof Sale) {
+            $lapsedSale = $checkout->checkout(
+                $branch,
+                $actor,
+                $this->salePayload($branch, $lapsedCustomer, $products, ['BP-104' => '1', 'SP-4' => '1'], 'lapsed', $accounts),
+                $lapsedKey,
+                null,
+                true,
+            );
+            $lapsedDate = now()->subDays(120)->setTime(9, 30);
+            $lapsedSale->forceFill(['created_at' => $lapsedDate, 'updated_at' => $lapsedDate])->save();
+            $lapsedSale->items()->update(['created_at' => $lapsedDate]);
+            $lapsedSale->payments()->update(['created_at' => $lapsedDate]);
+            $lapsedSale->refresh();
+        }
+
+        $sales[] = $lapsedSale;
+
         return [$customers, $sales];
+    }
+
+    /**
+     * Device sync history so the dashboard can show a real "all data synced" state.
+     */
+    private function seedSyncOperations(Branch $branch, User $actor): void
+    {
+        $definitions = [
+            ['operation_type' => 'checkout', 'minutesAgo' => 4, 'status' => 'completed'],
+            ['operation_type' => 'stock_movement', 'minutesAgo' => 26, 'status' => 'completed'],
+            ['operation_type' => 'customer_create', 'minutesAgo' => 140, 'status' => 'completed'],
+            ['operation_type' => 'collection', 'minutesAgo' => 1600, 'status' => 'completed'],
+        ];
+
+        foreach ($definitions as $index => $definition) {
+            $idempotencyKey = 'demo-sync:'.$branch->id.':'.$index;
+
+            if (SyncOperation::where('branch_id', $branch->id)->where('idempotency_key', $idempotencyKey)->exists()) {
+                continue;
+            }
+
+            $clientTime = now()->subMinutes($definition['minutesAgo']);
+
+            SyncOperation::create([
+                'branch_id' => $branch->id,
+                'device_id' => 'DEMO-DEVICE-01',
+                'actor_id' => $actor->id,
+                'operation_type' => $definition['operation_type'],
+                'operation_id' => 'DEMO-SYNC-'.$index,
+                'payload_version' => 1,
+                'idempotency_key' => $idempotencyKey,
+                'status' => $definition['status'],
+                'client_time' => $clientTime,
+                'server_time' => $clientTime,
+                'payload' => ['demo' => true, 'sequence' => $index],
+                'result' => ['applied' => true],
+                'attempt_count' => 1,
+            ]);
+        }
     }
 
     /**
@@ -2130,7 +2203,7 @@ class DemoController extends Controller
         DB::table('leave_types')->where('branch_id', $branchId)->where('code', 'DEMO-ANNUAL')->delete();
         DB::table('payroll_statutory_rules')->where('branch_id', $branchId)->where('code', 'DEMO-PAYE')->delete();
 
-        $demoCustomerIds = DB::table('customers')->where('branch_id', $branchId)->whereIn('phone', ['+263771234567', '+263779876543', '+263772345678', '+263771111111'])->pluck('id');
+        $demoCustomerIds = DB::table('customers')->where('branch_id', $branchId)->whereIn('phone', ['+263771234567', '+263779876543', '+263772345678', '+263771111111', '+263771000001'])->pluck('id');
         $demoProductIds = DB::table('products')->where('branch_id', $branchId)->where(function ($q) {
             $q->where('sku', 'like', 'BP-%')->orWhere('sku', 'like', 'OF-%')->orWhere('sku', 'like', 'SP-%')
                 ->orWhere('sku', 'like', 'AF-%')->orWhere('sku', 'like', 'SA-%')->orWhere('sku', 'like', 'BR-%')
@@ -2169,6 +2242,8 @@ class DemoController extends Controller
         DB::table('payments')->where('branch_id', $branchId)->where(function ($q) {
             $q->where('reference', 'like', 'DEMO-%')->orWhere('idempotency_key', 'like', 'demo-%');
         })->delete();
+
+        DB::table('sync_operations')->where('branch_id', $branchId)->where('idempotency_key', 'like', 'demo-sync:%')->delete();
 
         DB::table('supplier_bill_payments')->where('branch_id', $branchId)->where('reference', 'like', 'DEMO-%')->delete();
         DB::table('supplier_bills')->where('branch_id', $branchId)->where('bill_number', 'like', 'DEMO-%')->delete();
