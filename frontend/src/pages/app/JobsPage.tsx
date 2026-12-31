@@ -103,7 +103,7 @@ export default function JobsPage() {
     queryKey: ['branch-users', branchId],
     queryFn: async () => {
       const response = await api.get<ListResponse<JobUser>>(`/api/branches/${branchId}/users`)
-      return response.data.data
+      return response.data
     },
     enabled: Boolean(branchId && canManage),
   })
@@ -257,7 +257,7 @@ export default function JobsPage() {
   const jobs = jobsQuery.data ?? []
   const job = jobQuery.data ?? null
   const customers: Customer[] = customersQuery.data ?? []
-  const users = usersQuery.data ?? []
+  const users = usersQuery.data?.data ?? []
   const services = servicesQuery.data ?? []
   const products: Product[] = productsQuery.data ?? []
   const invoices = invoicesQuery.data ?? []

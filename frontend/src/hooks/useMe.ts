@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import type { MeResponse } from '@/lib/access'
 import api from '@/lib/api'
 import { preferActiveBranch } from '@/lib/branch'
@@ -13,6 +13,7 @@ export function useMe() {
     queryKey: ['me'],
     queryFn: fetchMe,
     retry: false,
-    staleTime: 1000 * 30,
+    staleTime: 1000 * 60,
+    placeholderData: keepPreviousData,
   })
 }

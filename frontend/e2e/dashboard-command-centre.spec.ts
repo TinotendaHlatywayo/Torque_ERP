@@ -1,12 +1,5 @@
 import { expect, test } from '@playwright/test'
 
-const headerDate = new Intl.DateTimeFormat('en-GB', {
-  day: 'numeric',
-  month: 'long',
-  year: 'numeric',
-  timeZone: 'Africa/Harare',
-}).format(new Date())
-
 test.describe('command centre', () => {
   test('renders live data with exact layout and no sample labels', async ({ page }) => {
     const errors: string[] = []
@@ -21,9 +14,10 @@ test.describe('command centre', () => {
     await page.getByRole('button', { name: 'Sign in' }).click()
     await expect(page).toHaveURL(/\/app/, { timeout: 15_000 })
 
-    await expect(page.locator('.dash-root nav strong')).toContainText('TMS Rusape Main Branch')
-    await expect(page.locator('.dash-header').first()).toContainText('Taziva Motor Spares')
-    await expect(page.locator('.dash-header').first()).toContainText(headerDate)
+    await expect(page.locator('.dash-root nav .logo')).toBeVisible()
+    await expect(page.locator('.dash-root nav .logo')).toHaveAttribute('alt', 'Taziva Motor Spares')
+    await expect(page.locator('.dash-root nav')).not.toContainText('TMS Rusape Main Branch')
+    await expect(page.locator('.dash-header h1')).toHaveCount(0)
     await expect(page.getByLabel('Filter menu')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Alerts' })).toBeVisible()
     await expect(page.locator('.tz-item')).toHaveCount(21)
@@ -69,8 +63,9 @@ test.describe('command centre', () => {
     await page.getByRole('button', { name: 'Sign in' }).click()
     await expect(page).toHaveURL(/\/app\/products/, { timeout: 15_000 })
 
-    await expect(page.locator('.dash-root nav strong')).toContainText('TMS Rusape Main Branch')
-    await expect(page.locator('.dash-topbar')).toContainText('Taziva Motor Spares')
+    await expect(page.locator('.dash-root nav .logo')).toHaveAttribute('alt', 'Taziva Motor Spares')
+    await expect(page.locator('.dash-root nav')).not.toContainText('TMS Rusape Main Branch')
+    await expect(page.locator('.dash-topbar h1')).toHaveCount(0)
     await expect(page.locator('.tz-item.on')).toHaveText(/Products/)
     await expect(page.locator('#main-content')).toContainText('Catalogue')
     await expect(page.getByLabel('Filter menu')).toBeVisible()

@@ -9,6 +9,9 @@ import { CartDrawerHost } from "./components/public/CartDrawer"
 import { openCartDrawer } from "./lib/cartDrawer"
 import { LoadingState } from "./components/feedback/StateComponents"
 import { SystemNotFound } from "./components/feedback/SystemNotFound"
+import { HelpDock } from "./components/help/HelpDock"
+import { ShellErrorBoundary } from "./components/feedback/ShellErrorBoundary"
+import { RouteErrorElement } from "./components/feedback/RouteError"
 
 const HomePage = lazy(() => import("./pages/public/HomePage"))
 const ShopPage = lazy(() => import("./pages/public/ShopPage"))
@@ -56,12 +59,15 @@ const DocsPage = lazy(() => import("./pages/help/DocsPage"))
 
 function AppFrame() {
   return (
-    <>
+    <ShellErrorBoundary>
       <Outlet />
       <CartDrawerHost />
-    </>
+      <HelpDock />
+    </ShellErrorBoundary>
   )
 }
+
+const routeErrorElement = <RouteErrorElement />
 
 function CategoryRedirect() {
   const { categorySlug } = useParams()
@@ -106,6 +112,7 @@ function protectedPage(node: ReactNode, options?: { platformOnly?: boolean; plat
 export const router = createBrowserRouter([
   {
     element: <AppFrame />,
+    errorElement: routeErrorElement,
     children: [
   {
     path: "/",

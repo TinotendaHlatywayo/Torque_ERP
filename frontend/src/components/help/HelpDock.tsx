@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react"
-import { Link, useLocation } from "react-router-dom"
-import { BookOpen, LifeBuoy, MessageCircleQuestion } from "lucide-react"
+import { useLocation } from "react-router-dom"
+import { BookOpen, MessageCircleQuestion } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { useLocale } from "@/contexts/LocaleContext"
-import { DOCS_BASE_PATH, FAQ_EVENT, HELP_EVENT, getPageHelp, helpArticles } from "@/lib/help"
+import { FAQ_EVENT, HELP_EVENT, getPageHelp, helpArticles } from "@/lib/help"
+import { isSystemRoute } from "@/lib/assistant"
 import { FaqAssistant } from "./FaqAssistant"
 import { PageHelpModal } from "./PageHelpModal"
 
@@ -15,9 +16,11 @@ export function HelpDock() {
   const [faqQuestion, setFaqQuestion] = useState("")
   const help = useMemo(() => getPageHelp(location.pathname), [location.pathname])
   const article = helpArticles.find((item) => item.title === help.title)
+  const system = isSystemRoute(location.pathname)
 
   useEffect(() => {
     const onPageHelp = () => {
+      if (!system) return
       setFaqOpen(false)
       setPageHelpOpen(true)
     }
@@ -34,7 +37,7 @@ export function HelpDock() {
       window.removeEventListener(HELP_EVENT, onPageHelp)
       window.removeEventListener(FAQ_EVENT, onFaq)
     }
-  }, [])
+  }, [system])
 
   useEffect(() => {
     setPageHelpOpen(false)
@@ -44,26 +47,18 @@ export function HelpDock() {
   return (
     <>
       <div className="fixed bottom-4 right-4 z-[70] flex flex-col items-end gap-2 print:hidden">
-        <Link
-          to={DOCS_BASE_PATH}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label={t("help.centre")}
-          className="inline-flex min-h-11 items-center gap-2 rounded-full border border-brand-line bg-white px-3 text-brand-ink shadow-editorial transition-colors hover:border-brand-signal hover:text-brand-signal-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-signal focus-visible:ring-offset-2"
-        >
-          <LifeBuoy className="h-4 w-4" aria-hidden="true" />
-          <span className="hidden text-sm font-bold sm:inline">{t("help.centre")}</span>
-        </Link>
-        <Button
-          type="button"
-          variant="secondary"
-          className="min-h-11 rounded-full bg-brand-ink px-3 text-white shadow-editorial hover:bg-brand-green-deep"
-          onClick={() => setPageHelpOpen(true)}
-          aria-label={t("help.pageGuide")}
-        >
-          <BookOpen className="h-4 w-4" aria-hidden="true" />
-          <span className="hidden text-sm font-bold sm:inline">{t("help.pageGuide")}</span>
-        </Button>
+        {system ? (
+          <Button
+            type="button"
+            variant="secondary"
+            className="min-h-11 rounded-full bg-brand-ink px-3 text-white shadow-editorial hover:bg-brand-green-deep"
+            onClick={() => setPageHelpOpen(true)}
+            aria-label={t("help.pageGuide")}
+          >
+            <BookOpen className="h-4 w-4" aria-hidden="true" />
+            <span className="hidden text-sm font-bold sm:inline">{t("help.pageGuide")}</span>
+          </Button>
+        ) : null}
         <Button
           type="button"
           variant="signal"
@@ -79,8 +74,8 @@ export function HelpDock() {
         </Button>
       </div>
 
-      <PageHelpModal open={pageHelpOpen} onOpenChange={setPageHelpOpen} help={help} articleHref={article?.href} />
-      <FaqAssistant open={faqOpen} onOpenChange={setFaqOpen} initialQuestion={faqQuestion} />
+      {system ? <PageHelpModal open={pageHelpOpen} onOpenChange={setPageHelpOpen} help={help} articleHref={article?.href} /> : null}
+      <FaqAssistant open={faqOpen} onOpenChange={setFaqOpen} initialQuestion={faqQuestion} mode={system ? "system" : "website"} />
     </>
   )
 }

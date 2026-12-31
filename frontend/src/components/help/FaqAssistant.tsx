@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react"
-import { ArrowRight, BookOpen, ExternalLink, LifeBuoy, MessageCircle, RotateCcw, Search, Send, Sparkles } from "lucide-react"
+import { ArrowRight, ExternalLink, LifeBuoy, MessageCircle, RotateCcw, Search, Send, Sparkles } from "lucide-react"
 import { useLocation } from "react-router-dom"
 import { Button } from "@/components/ui/button"
 import {
@@ -11,8 +11,9 @@ import {
 } from "@/components/ui/dialog"
 import { useLocale } from "@/contexts/LocaleContext"
 import { translateText } from "@/i18n/text"
-import { DOCS_BASE_PATH, getPageHelp, openDocs } from "@/lib/help"
+import { DOCS_BASE_PATH, getPageHelp } from "@/lib/help"
 import { faqCategories, faqKnowledge, matchQuestion, type FaqMatch } from "@/lib/kfaq"
+import { allowsEntry, assistantGreeting, assistantIntro, suggestedQuestions, websiteRefusal, type AssistantMode } from "@/lib/assistant"
 
 type AssistantLink = {
   label: string
@@ -31,31 +32,52 @@ type FaqAssistantProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   initialQuestion?: string
+  mode?: AssistantMode
 }
 
-function replyForMatch(match: FaqMatch, id: number): Message {
+function replyForMatch(match: FaqMatch, id: number, mode: AssistantMode): Message {
   if (match.type === "smalltalk") {
     return { id, role: "assistant", text: match.reply ?? "I’m ready to help." }
   }
 
   if (match.entry) {
+    const links = mode === "system"
+      ? [
+          ...(match.entry.links ?? []).map((link) => ({ ...link, external: true })),
+          { label: "Browse all guides", to: DOCS_BASE_PATH, external: true },
+        ]
+      : []
     return {
       id,
       role: "assistant",
       text: match.entry.answer,
-      links: [
-        ...(match.entry.links ?? []).map((link) => ({ ...link, external: true })),
-        { label: "Browse all guides", to: DOCS_BASE_PATH, external: true },
-      ],
+      links: links.length ? links : undefined,
     }
   }
 
   const candidates = match.candidates.slice(0, 3)
+  if (mode === "website") {
+    return {
+      id,
+      role: "assistant",
+      text: candidates.length
+        ? `I can help with that on the website. Closest topics: ${candidates.map((entry) => entry.question).join("; ")}. Pick one, or ask about products, reservations, orders, or your account.`
+        : websiteRefusal(),
+      links: candidates.length
+        ? candidates.map((entry) => ({
+            label: entry.question,
+            to: `${DOCS_BASE_PATH}/category/${entry.category}`,
+            external: true,
+          }))
+        : undefined,
+    }
+  }
+
   return {
     id,
     role: "assistant",
     text: candidates.length
-      ? `I could not find an exact match. Here are the closest topics: ${candidates.map((entry) => entry.question).join("; ")}. Pick one to open the guide, or ask again with more detail.`
+      ? `I could not find an exact match. Here are the closest system topics: ${candidates.map((entry) => entry.question).join("; ")}. Pick one to open the guide, or ask again with more detail.`
       : "I could not find a matching guide yet. Describe the page, action or error message and I will try again, or open the Help Centre to search the full documentation.",
     links: [
       ...candidates.map((entry) => ({
@@ -68,7 +90,7 @@ function replyForMatch(match: FaqMatch, id: number): Message {
   }
 }
 
-export function FaqAssistant({ open, onOpenChange, initialQuestion = "" }: FaqAssistantProps) {
+export function FaqAssistant({ open, onOpenChange, initialQuestion = "", mode = "system" }: FaqAssistantProps) {
   const location = useLocation()
   const { locale, t } = useLocale()
   const [draft, setDraft] = useState("")
@@ -92,6 +114,9 @@ export function FaqAssistant({ open, onOpenChange, initialQuestion = "" }: FaqAs
   const copy = (value: string) => translateText(value, locale)
 
   const promptGroups = useMemo(() => {
+    if (mode === "website") {
+      return [{ id: "customer", label: t("Quick questions"), questions: suggestedQuestions("website") }]
+    }
     const pageHelp = getPageHelp(location.pathname)
     const groups = [
       { id: "page", label: t("help.thisPage"), questions: pageHelp.faqs },
@@ -99,15 +124,18 @@ export function FaqAssistant({ open, onOpenChange, initialQuestion = "" }: FaqAs
         id: category.id,
         label: category.label,
         questions: faqKnowledge
-          .filter((entry) => entry.category === category.id)
+          .filter((entry) => entry.category === category.id && allowsEntry("system", entry))
           .map((entry) => entry.question),
       })),
     ]
-
+    const flat = groups.flatMap((g) => g.questions)
+    if (flat.length < 6) {
+      groups.push({ id: "suggested", label: t("Suggested"), questions: suggestedQuestions("system") })
+    }
     return groups
       .map((group) => ({ ...group, questions: [...new Set(group.questions)] }))
       .filter((group) => group.questions.length > 0)
-  }, [location.pathname, t])
+  }, [location.pathname, t, mode])
 
   const filter = promptFilter.trim().toLowerCase()
   const visibleGroups = filter
@@ -176,16 +204,16 @@ export function FaqAssistant({ open, onOpenChange, initialQuestion = "" }: FaqAs
     setThinking(true)
     thinkTimerRef.current = window.setTimeout(() => {
       thinkTimerRef.current = null
-      const match = matchQuestion(question, locale, previousCategoryRef.current)
+      const match = matchQuestion(question, locale, previousCategoryRef.current, (entry) => allowsEntry(mode, entry), mode)
       if (match.entry) previousCategoryRef.current = match.entry.category
-      const reply = replyForMatch(match, messageIdRef.current++)
+      const reply = replyForMatch(match, messageIdRef.current++, mode)
       setThinking(false)
       showAssistantReply(reply, () => {
         processingRef.current = false
         processQueueRef.current()
       })
     }, 380)
-  }, [locale, showAssistantReply])
+  }, [locale, mode, showAssistantReply])
 
   processQueueRef.current = processQueue
 
@@ -216,8 +244,8 @@ export function FaqAssistant({ open, onOpenChange, initialQuestion = "" }: FaqAs
       {
         id: messageIdRef.current++,
         role: "assistant",
-        text: t("Hello! I’m the TMS assistant. Ask me about this page or any other ERP workflow. Taziva Motor Spares is based in Rusape at the Engen Service Station."),
-        links: [{ label: "Open Help Centre", to: DOCS_BASE_PATH, external: true }],
+        text: assistantGreeting(mode),
+        links: mode === "system" ? [{ label: "Open Help Centre", to: DOCS_BASE_PATH, external: true }] : undefined,
       },
     ])
     if (question.trim()) {
@@ -283,19 +311,10 @@ export function FaqAssistant({ open, onOpenChange, initialQuestion = "" }: FaqAs
                   {t("Online · answers instantly")}
                 </span>
                 <span aria-hidden="true">·</span>
-                <span>{t("help.grounded")}</span>
+                <span>{t(assistantIntro(mode))}</span>
               </DialogDescription>
             </div>
             <div className="flex shrink-0 items-center gap-2">
-              <button
-                type="button"
-                onClick={() => openDocs()}
-                className="inline-flex h-11 items-center gap-2 rounded-lg border border-white/20 px-3 text-xs font-bold text-white hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-mint"
-                aria-label={t("help.centre")}
-              >
-                <BookOpen className="h-4 w-4" aria-hidden="true" />
-                <span className="hidden lg:inline">{t("help.centre")}</span>
-              </button>
               <button
                 type="button"
                 onClick={() => reset()}
@@ -403,17 +422,19 @@ export function FaqAssistant({ open, onOpenChange, initialQuestion = "" }: FaqAs
                 </div>
                 <LifeBuoy className="h-5 w-5 shrink-0 text-brand-signal" aria-hidden="true" />
               </div>
-              <div className="mt-3 flex items-center gap-2 rounded-lg border border-brand-line bg-brand-surface px-2.5">
-                <Search className="h-4 w-4 shrink-0 text-brand-muted" aria-hidden="true" />
-                <label htmlFor="faq-prompt-filter" className="sr-only">{t("help.filterQuestions")}</label>
-                <input
-                  id="faq-prompt-filter"
-                  value={promptFilter}
-                  onChange={(event) => setPromptFilter(event.target.value)}
-                  placeholder={t("help.filterQuestionsPlaceholder")}
-                  className="h-10 min-w-0 flex-1 bg-transparent text-sm text-brand-ink placeholder:text-brand-muted focus-visible:outline-none"
-                />
-              </div>
+              {mode === "system" ? (
+                <div className="mt-3 flex items-center gap-2 rounded-lg border border-brand-line bg-brand-surface px-2.5">
+                  <Search className="h-4 w-4 shrink-0 text-brand-muted" aria-hidden="true" />
+                  <label htmlFor="faq-prompt-filter" className="sr-only">{t("help.filterQuestions")}</label>
+                  <input
+                    id="faq-prompt-filter"
+                    value={promptFilter}
+                    onChange={(event) => setPromptFilter(event.target.value)}
+                    placeholder={t("help.filterQuestionsPlaceholder")}
+                    className="h-10 min-w-0 flex-1 bg-transparent text-sm text-brand-ink placeholder:text-brand-muted focus-visible:outline-none"
+                  />
+                </div>
+              ) : null}
             </div>
             <div data-i18n-skip className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-3">
               {visibleGroups.length ? visibleGroups.map((group) => (

@@ -329,7 +329,7 @@ function SearchBar({ products, query, onQueryChange, onAdd, inCartIds }: SearchB
           }}
           placeholder="Search by full name, ID, SKU or barcode..."
           aria-label="Search products"
-          className="h-12 rounded-xl border-border/70 bg-background pl-11 pr-10 text-base shadow-sm transition-shadow focus-visible:shadow-md"
+          className="h-10 rounded-xl border-border/70 bg-background pl-11 pr-10 text-base shadow-sm transition-shadow focus-visible:shadow-md"
         />
         {query ? (
           <button
@@ -400,11 +400,6 @@ function SearchBar({ products, query, onQueryChange, onAdd, inCartIds }: SearchB
           {matches.length > visible.length && (
             <p className="border-t px-4 py-2.5 text-xs text-muted-foreground">{matches.length - visible.length} more match - keep typing to narrow.</p>
           )}
-        </div>
-      ) : !trimmed ? (
-        <div className="flex items-center gap-2 rounded-xl border border-dashed border-border/70 bg-muted/20 px-4 py-3 text-xs text-muted-foreground">
-          <Search className="h-3.5 w-3.5 shrink-0" />
-          <span>Search by full name, ID, SKU or barcode. Click an item to add it to the cart below.</span>
         </div>
       ) : null}
     </div>
@@ -670,10 +665,8 @@ function PosPage() {
   return (
     <AppShell>
       <div className="space-y-6">
-        <div className="relative overflow-hidden rounded-2xl border border-border/60 bg-gradient-to-br from-card via-card to-brand-green/[0.04] p-5 shadow-sm sm:p-6">
-          <div className="pointer-events-none absolute -top-24 -right-24 h-56 w-56 rounded-full bg-brand-green/[0.06] blur-3xl" />
-          <div className="pointer-events-none absolute -bottom-16 right-24 h-40 w-40 rounded-full bg-brand-mint/20 blur-2xl" />
-          <div className="relative flex flex-wrap items-center justify-between gap-4">
+        <div className="rounded-2xl border border-border/60 p-5 shadow-sm sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-start gap-4">
               <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-brand-green text-white shadow-sm">
                 <ShoppingCart className="h-6 w-6" aria-hidden="true" />
@@ -681,16 +674,9 @@ function PosPage() {
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-brand-green">Checkout</p>
                 <h1 className="mt-0.5 font-display text-4xl font-bold tracking-tight text-foreground sm:text-[2.5rem]">Point of sale</h1>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {branch.name} · {branch.code} · Fast, simple checkout
-                </p>
               </div>
             </div>
             <div className="flex items-center gap-3">
-              <div className="hidden items-center gap-2 rounded-full border border-border/70 bg-background/70 px-3 py-1.5 text-xs text-muted-foreground shadow-sm sm:flex">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                {productOptions.length} products ready
-              </div>
               <Button
                 type="button"
                 variant={touchMode ? 'default' : 'outline'}
@@ -699,7 +685,7 @@ function PosPage() {
                 onClick={() => toggleTouchMode(!touchMode)}
               >
                 <Tablet className="h-4 w-4" aria-hidden="true" />
-                {touchMode ? 'Touch mode on' : 'Touch mode'}
+                {touchMode ? 'Change Mode on' : 'Change Mode'}
               </Button>
             </div>
           </div>
@@ -717,17 +703,18 @@ function PosPage() {
           <EmptyState title="No products found" description="Create products before using the POS cart." />
         )}
 
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <div className="min-w-0 space-y-6">
         <Card className="overflow-hidden border-border/70 shadow-sm">
-          <CardHeader className="border-b bg-muted/20 pb-4">
+          <CardHeader className="border-b bg-muted/20 pb-3">
             <div className="flex items-center justify-between gap-3">
               <div>
                 <CardTitle className="text-base">Find a product</CardTitle>
-                <p className="mt-1 text-xs text-muted-foreground">Search by name, ID, SKU or barcode - then click to add.</p>
               </div>
               <span className="hidden rounded-full bg-brand-green/10 px-2.5 py-1 text-[11px] font-semibold text-brand-green sm:inline-flex">Quick add</span>
             </div>
           </CardHeader>
-          <CardContent className="pt-5">
+          <CardContent className="pt-3">
             <SearchBar
               products={productOptions}
               query={searchQuery}
@@ -737,32 +724,55 @@ function PosPage() {
             />
           </CardContent>
         </Card>
-
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           <Card className="overflow-hidden border-border/70 shadow-sm">
-            <CardHeader className="flex-row items-center justify-between space-y-0 border-b bg-muted/20">
+            <CardHeader className="flex-row items-center justify-between space-y-0 border-b bg-muted/20 py-3">
               <div className="flex items-center gap-3">
                 <CardTitle className="text-base">Cart</CardTitle>
                 <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-brand-green/10 px-2 text-xs font-semibold text-brand-green">{lines.length}</span>
               </div>
               {lines.length > 0 ? <p className="text-xs text-muted-foreground">{lines.length} item{lines.length === 1 ? '' : 's'} ready to checkout</p> : null}
             </CardHeader>
-            <CardContent className="space-y-4 pt-5">
-              {lines.map((line, index) => {
+            <CardContent className="space-y-2 pt-3">
+                {lines.map((line, index) => {
                 const product = productOptions.find((item) => item.id === line.productId)
                 const selectedUnit = product?.units.find((unit) => unit.id === line.unitId) ?? product?.units[0]
                 const lineResult = cart.lines[index]
                 return (
-                  <div key={line.key} className="relative rounded-2xl border border-border/70 bg-card p-4 shadow-sm transition-all hover:border-brand-green/30 hover:shadow-md">
-                    <div className="flex items-start gap-4">
-                      <ProductThumb product={product} className="h-16 w-16 shrink-0 rounded-xl ring-1 ring-border/60" />
-                      <div className="min-w-0 flex-1 space-y-3">
-                        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                          <span className="truncate text-base font-semibold text-foreground">{product?.name ?? 'No product selected'}</span>
-                          {product ? <span className="rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-semibold text-muted-foreground">ID: {product.sku}</span> : null}
+                  <div key={line.key} className="relative rounded-xl border border-border/70 bg-card p-2 shadow-sm transition-all hover:border-brand-green/30 hover:shadow-md">
+                    <div className="flex items-start gap-3">
+                      <ProductThumb product={product} className={`${touchMode ? 'h-14 w-14' : 'h-11 w-11'} shrink-0 rounded-lg ring-1 ring-border/60`} />
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                              <span className="truncate text-sm font-semibold leading-tight text-foreground">{product?.name ?? 'No product selected'}</span>
+                              {product ? <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">ID: {product.sku}</span> : null}
+                            </div>
+                            {product ? (
+                              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] leading-tight text-muted-foreground">
+                                {product.barcode ? <span>Barcode: {product.barcode}</span> : null}
+                                {product.stockOnHand !== undefined ? (
+                                  <span className={Number(line.quantity) > Number(product.stockOnHand) ? 'font-semibold text-destructive' : ''}>
+                                    {Number(line.quantity) > Number(product.stockOnHand) ? `Only ${product.stockOnHand} in stock` : `In stock: ${product.stockOnHand}`}
+                                  </span>
+                                ) : null}
+                                {selectedUnit ? <span>{pluralizeUnit(selectedUnit.name, line.quantity)}</span> : null}
+                              </div>
+                            ) : null}
+                          </div>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className={`shrink-0 text-muted-foreground hover:text-destructive ${touchMode ? 'h-10 w-10' : 'h-8 w-8'}`}
+                            aria-label="Remove line"
+                            onClick={() => removeLine(line.key)}
+                          >
+                            <Trash2 className="h-4 w-4" aria-hidden="true" />
+                          </Button>
                         </div>
-                        <div className="space-y-1.5">
-                          <Label>Product</Label>
+                        <div className="space-y-0.5">
+                          <Label className="sr-only" htmlFor={`product-${line.key}`}>Product</Label>
                           <ProductCombobox
                             products={productOptions}
                             value={line.productId}
@@ -770,110 +780,47 @@ function PosPage() {
                             touchMode={touchMode}
                           />
                         </div>
-                        {product ? (
-                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                            {product.barcode ? <span>Barcode: {product.barcode}</span> : null}
-                            {product.stockOnHand !== undefined ? (
-                              <span className={Number(line.quantity) > Number(product.stockOnHand) ? 'font-semibold text-destructive' : ''}>
-                                {Number(line.quantity) > Number(product.stockOnHand)
-                                  ? `Only ${product.stockOnHand} in stock`
-                                  : `In stock: ${product.stockOnHand}`}
-                              </span>
-                            ) : null}
+                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,0.8fr)_minmax(0,0.8fr)_minmax(0,0.9fr)] sm:items-end">
+                          <div className="space-y-0.5">
+                            <Label htmlFor={`qty-${line.key}`} className="text-[11px]">Qty</Label>
+                            <div className="flex items-stretch gap-1">
+                              <Button type="button" variant="outline" size="icon" className={`shrink-0 ${touchMode ? 'h-11 w-11' : 'h-9 w-9'}`} aria-label="Decrease quantity" onClick={() => updateLine(line.key, { quantity: String(Math.max(0, Number(line.quantity || 0) - 1)) })}>
+                                <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+                              </Button>
+                              <Input id={`qty-${line.key}`} className={`min-w-0 flex-1 px-1 text-center ${touchMode ? 'h-11' : 'h-9'}`} type="number" min={0} step="any" value={line.quantity} onChange={(event) => updateLine(line.key, { quantity: event.target.value })} />
+                              <Button type="button" variant="outline" size="icon" className={`shrink-0 ${touchMode ? 'h-11 w-11' : 'h-9 w-9'}`} aria-label="Increase quantity" onClick={() => updateLine(line.key, { quantity: String(Number(line.quantity || 0) + 1) })}>
+                                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                              </Button>
+                            </div>
                           </div>
-                        ) : null}
-                        <div className="flex flex-wrap items-center gap-3">
-                          <div className="flex items-stretch gap-1.5">
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="icon"
-                              className={`shrink-0 ${touchMode ? 'h-14 w-14' : 'h-11 w-11'}`}
-                              aria-label="Decrease quantity"
-                              onClick={() => updateLine(line.key, { quantity: String(Math.max(0, Number(line.quantity || 0) - 1)) })}
-                            >
-                              <Minus className="h-4 w-4" aria-hidden="true" />
-                            </Button>
-                            <Input
-                              id={`qty-${line.key}`}
-                              className={`min-w-0 flex-1 text-center ${controlSize}`}
-                              type="number"
-                              min={0}
-                              step="any"
-                              value={line.quantity}
-                              onChange={(event) => updateLine(line.key, { quantity: event.target.value })}
-                            />
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="icon"
-                              className={`shrink-0 ${touchMode ? 'h-14 w-14' : 'h-11 w-11'}`}
-                              aria-label="Increase quantity"
-                              onClick={() => updateLine(line.key, { quantity: String(Number(line.quantity || 0) + 1) })}
-                            >
-                              <Plus className="h-4 w-4" aria-hidden="true" />
-                            </Button>
+                          <div className="space-y-0.5">
+                            <Label htmlFor={`unit-${line.key}`} className="text-[11px]">Unit</Label>
+                            {product && product.units.length > 1 ? (
+                              <select id={`unit-${line.key}`} value={line.unitId || (product.units[0]?.id ?? '')} onChange={(event) => handleUnitChange(line, event.target.value)} className={`${touchMode ? 'h-11' : 'h-9'} w-full rounded-md border border-input bg-background px-2 text-sm`}>
+                                {product.units.map((unit) => (
+                                  <option key={unit.id} value={unit.id}>{unit.code}</option>
+                                ))}
+                              </select>
+                            ) : (
+                              <div className={`${touchMode ? 'h-11' : 'h-9'} flex items-center rounded-md border border-input/60 bg-muted/30 px-2 text-sm text-muted-foreground`}>
+                                {selectedUnit?.code ?? '—'}
+                              </div>
+                            )}
                           </div>
-                          {product && product.units.length > 1 ? (
-                            <select
-                              id={`unit-${line.key}`}
-                              value={line.unitId || (product.units[0]?.id ?? '')}
-                              onChange={(event) => handleUnitChange(line, event.target.value)}
-                              className={`${touchMode ? 'h-14' : 'h-11'} rounded-md border border-input bg-background px-2 text-sm`}
-                            >
-                              {product.units.map((unit) => (
-                                <option key={unit.id} value={unit.id}>{unit.code}</option>
-                              ))}
-                            </select>
-                          ) : null}
-                        </div>
-                        <p className="text-xs text-muted-foreground">
-                          {selectedUnit ? pluralizeUnit(selectedUnit.name, line.quantity) : ''}
-                        </p>
-                        <div className="flex flex-wrap items-end gap-3">
-                          <div className="space-y-1.5">
-                            <Label htmlFor={`discount-${line.key}`}>Discount %</Label>
-                            <Input
-                              id={`discount-${line.key}`}
-                              className={controlSize}
-                              type="number"
-                              min={0}
-                              max={100}
-                              value={line.discountPercent}
-                              onChange={(event) => updateLine(line.key, { discountPercent: Number(event.target.value || 0) })}
-                            />
+                          <div className="space-y-0.5">
+                            <Label htmlFor={`discount-${line.key}`} className="text-[11px]">Discount %</Label>
+                            <Input id={`discount-${line.key}`} className={touchMode ? 'h-11' : 'h-9'} type="number" min={0} max={100} value={line.discountPercent} onChange={(event) => updateLine(line.key, { discountPercent: Number(event.target.value || 0) })} />
                           </div>
-                          <div className="space-y-1.5">
-                            <Label htmlFor={`floor-${line.key}`}>Floor (min)</Label>
-                            <Input
-                              id={`floor-${line.key}`}
-                              className={controlSize}
-                              type="number"
-                              min={0}
-                              step="0.01"
-                              value={line.floorInput}
-                              onChange={(event) => {
-                                const floorInput = event.target.value
-                                updateLine(line.key, { floorInput, floorPriceMinor: Math.round(Number(floorInput || 0) * 100) })
-                              }}
-                            />
+                          <div className="space-y-0.5">
+                            <Label htmlFor={`floor-${line.key}`} className="text-[11px]">Floor (min)</Label>
+                            <Input id={`floor-${line.key}`} className={touchMode ? 'h-11' : 'h-9'} type="number" min={0} step="0.01" value={line.floorInput} onChange={(event) => { const floorInput = event.target.value; updateLine(line.key, { floorInput, floorPriceMinor: Math.round(Number(floorInput || 0) * 100) }) }} />
                           </div>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className={`text-muted-foreground hover:text-destructive ${touchMode ? 'h-14 w-14' : 'h-11 w-11'}`}
-                            aria-label="Remove line"
-                            onClick={() => removeLine(line.key)}
-                          >
-                            <Trash2 className="h-4 w-4" aria-hidden="true" />
-                          </Button>
                         </div>
                       </div>
                     </div>
                     {lineResult && line.productId ? (
-                      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-muted/30 px-3.5 py-2.5 text-xs text-muted-foreground">
-                        <span>Unit price <span className="font-semibold text-foreground/80">{formatMinor(lineResult.unitPriceMinor, currency)}</span></span>
+                      <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg bg-muted/30 px-2.5 py-1.5 text-[11px] text-muted-foreground">
+                        <span>Unit <span className="font-semibold text-foreground/80">{formatMinor(lineResult.unitPriceMinor, currency)}</span></span>
                         <span className="text-sm font-bold text-brand-green">Line total {formatMinor(lineResult.totalMinor, currency)}</span>
                         {lineResult.approvalReasons.length > 0 && (
                           <p className="w-full text-destructive">{lineResult.approvalReasons.map(reasonLabel).join(' · ')}</p>
@@ -893,6 +840,7 @@ function PosPage() {
               </div>
             </CardContent>
           </Card>
+          </div>
 
           <Card className="h-fit overflow-hidden border-border/70 shadow-sm lg:sticky lg:top-24">
             <CardHeader className="border-b bg-brand-green text-white">

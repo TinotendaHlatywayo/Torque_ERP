@@ -711,20 +711,26 @@ const CATEGORY_HINTS: Record<string, string> = {
   platform: "platform", publish: "platform", content: "platform", approve: "platform", suspend: "platform", impersonate: "platform", draft: "platform", rollback: "platform", cms: "platform",
 }
 
-const SMALL_TALK: Record<string, Array<{ match: RegExp; reply: string }>> = {
+const SMALL_TALK: Record<string, Array<{ match: RegExp; reply: string; mode?: "system" | "website" }>> = {
   en: [
-    { match: /^(hi|hello|hey|hiya|good (morning|afternoon|evening))\b/i, reply: "Hello! I’m the TMS assistant. Ask about any ERP page, website flow or troubleshooting step. I can also help with the public website, the ERP workspace and the branch in Rusape at the Engen Service Station." },
-    { match: /^(thanks|thank you|thx|cheers)\b/i, reply: "You’re welcome. Open Help Centre whenever you need the full procedure." },
-    { match: /^(bye|goodbye|see you)\b/i, reply: "Goodbye. I’m here whenever you need guidance." },
-    { match: /(are you (a )?(bot|ai|human)|who are you)/i, reply: "I’m an automated assistant grounded in the SULL system documentation. A real support person is still available through Contact or Email support." },
-    { match: /(what can you do|what do you know|how can you help|show me topics|list topics|what topics)/i, reply: "I can explain every TMS workflow: public storefront, catalogue and products, POS and sales, stock and transfers, users and payroll, workshop and operations, analytics and forecasting, platform administration and troubleshooting. Pick any question in the Quick questions panel or type your own." },
-    { match: /^(how are you|you okay|how is it going)\b/i, reply: "I’m ready to help. Ask me about any page or workflow in TMS ERP." },
+    { match: /^(hi|hello|hey|hiya|good (morning|afternoon|evening))\b/i, reply: "Hello! I’m the TMS system assistant for staff. Ask me how to use any ERP page or workflow — POS, stock, products, users, payroll, reports, and more.", mode: "system" },
+    { match: /^(hi|hello|hey|hiya|good (morning|afternoon|evening))\b/i, reply: "Hello! I’m the Taziva Motor Spares assistant. Ask me about finding spares, ordering, reservations, your account, or contacting our Rusape branch.", mode: "website" },
+    { match: /^(thanks|thank you|thx|cheers)\b/i, reply: "You’re welcome. I’m here if you need anything else." },
+    { match: /^(bye|goodbye|see you)\b/i, reply: "Goodbye. I’m here whenever you need help." },
+    { match: /(are you (a )?(bot|ai|human)|who are you)/i, reply: "I’m an automated assistant for Taziva Motor Spares. For personal help, use the Contact page or call the branch.", mode: "website" },
+    { match: /(are you (a )?(bot|ai|human)|who are you)/i, reply: "I’m an automated assistant grounded in the SULL system documentation for TMS staff.", mode: "system" },
+    { match: /(what can you do|what do you know|how can you help|show me topics|list topics|what topics)/i, reply: "I can help you find spares, place orders, reserve out-of-stock parts, check reservation/order status, manage your account, and contact the Rusape branch. Pick a question or type your own.", mode: "website" },
+    { match: /(what can you do|what do you know|how can you help|show me topics|list topics|what topics)/i, reply: "I can explain every TMS system workflow: POS and sales, stock and transfers, products, users and payroll, workshop and operations, analytics/forecasting, and platform administration. Pick a question or type your own.", mode: "system" },
+    { match: /^(how are you|you okay|how is it going)\b/i, reply: "I’m ready to help. Ask me anything you need." },
   ],
   fr: [{ match: /^(bonjour|salut|bonsoir)\b/i, reply: "Bonjour ! Je suis l’assistant TMS. Posez une question sur une page ERP, le site public ou le dépannage. Le point de service est à Rusape, à l’Engen Service Station." }],
   es: [{ match: /^(hola|buenos dias|buenas tardes)\b/i, reply: "¡Hola! Soy el asistente TMS. Pregunta sobre cualquier página del ERP, sitio público o solución de problemas. La sucursal está en Rusape, en la Estación de Servicio Engen." }],
   pt: [{ match: /^(olá|ola|bom dia|boa tarde)\b/i, reply: "Olá! Sou o assistente TMS. Pergunte sobre qualquer página do ERP, site público ou resolução de problemas. A filial está em Rusape, na Estação de Serviço Engen." }],
   sw: [{ match: /^(habari|hujambo|jambo)\b/i, reply: "Habari! Mimi ni msaidizi wa TMS. Uliza kuhusu ukurasa wa ERP, tovuti au utatuzi. Fazita ya Taziva Motor Spares iko muRusape eEngen Service Station." }],
-  sn: [{ match: /^(mhoro|makadii|mangwanani)\b/i, reply: "Mhoro! Ndiri mubatsiri weTMS. Bvunza nezvepeji reERP, webhusaiti kana kugadzirisa matambudziko. Musika weTMS uri muRusape eEngen Service Station." }],
+  sn: [
+    { match: /^(mhoro|makadii|mangwanani)\b/i, reply: "Mhoro! Ndiri mubatsiri weTMS. Bvunza nezvekutsvaga spares, kuodha, kuchengetera chikamu, account yako, kana kubata bazi redu reRusape.", mode: "website" },
+    { match: /^(mhoro|makadii|mangwanani)\b/i, reply: "Mhoro! Ndiri mubatsiri weTMS wevashandi. Bvunza mashandisirwo eERP — POS, stock, products, users, payroll, reports nezvimwe.", mode: "system" },
+  ],
 }
 
 export function normalize(value: string): string {
@@ -801,7 +807,8 @@ export type FaqMatch = {
   reply?: string
 }
 
-export function matchQuestion(query: string, locale = "en", previousCategory: string | null = null): FaqMatch {
+export function matchQuestion(query: string, locale = "en", previousCategory: string | null = null, allowed?: (entry: FaqEntry) => boolean, mode: "system" | "website" = "system"): FaqMatch {
+  const knowledge = allowed ? faqKnowledge.filter(allowed) : faqKnowledge
   const normalized = normalize(query)
   if (!normalized) {
     return { type: "fallback", entry: null, candidates: [] }
@@ -809,16 +816,17 @@ export function matchQuestion(query: string, locale = "en", previousCategory: st
 
   const smallTalk = [...(SMALL_TALK[locale] ?? []), ...(SMALL_TALK.en ?? [])]
   for (const item of smallTalk) {
+    if (item.mode && item.mode !== mode) continue
     if (item.match.test(normalized)) {
       return { type: "smalltalk", entry: null, candidates: [], reply: item.reply }
     }
   }
 
-  const weights = idfWeights(faqKnowledge)
+  const weights = idfWeights(knowledge)
   const queryTokens = tokensOf(normalized).map(stem).filter((token) => !STOP_WORDS.has(token))
   const queryExpanded = new Set(expandedTokens(normalized))
 
-  const scored = faqKnowledge
+  const scored = knowledge
     .map((entry) => {
       const entryTokens = new Set(expandedTokens(`${entry.question} ${entry.answer} ${entry.keywords.join(" ")} ${entry.id}`))
       const entryText = normalize(`${entry.question} ${entry.answer} ${entry.keywords.join(" ")}`)

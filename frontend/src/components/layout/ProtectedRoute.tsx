@@ -13,7 +13,7 @@ export function ProtectedRoute({ children, platformOnly = false, platformPermiss
   const location = useLocation()
   const { data, isLoading, isError } = useMe()
 
-  if (isLoading) {
+  if (isLoading && !data) {
     return <LoadingState text="Checking your access..." />
   }
 

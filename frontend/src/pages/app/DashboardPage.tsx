@@ -217,7 +217,7 @@ export default function DashboardPage() {
   if (!overviewQuery.data && overviewQuery.isLoading) {
     return (
       <AppShell>
-        <main id="main-content"><LoadingState text="Loading command centre..." /></main>
+        <main id="main-content" className="dash-page"><LoadingState text="Loading command centre..." /></main>
       </AppShell>
     )
   }
@@ -225,7 +225,7 @@ export default function DashboardPage() {
   if (overviewQuery.isError) {
     return (
       <AppShell>
-        <main id="main-content"><ErrorState title="Could not load command centre" description={apiErrorMessage(overviewQuery.error)} retry={() => void overviewQuery.refetch()} /></main>
+        <main id="main-content" className="dash-page"><ErrorState title="Could not load command centre" description={apiErrorMessage(overviewQuery.error)} retry={() => void overviewQuery.refetch()} /></main>
       </AppShell>
     )
   }
@@ -233,7 +233,7 @@ export default function DashboardPage() {
   if (!activeBranch) {
     return (
       <AppShell>
-        <main id="main-content"><PermissionDeniedState title="No branch membership" description="Your account is active but is not assigned to a branch. Ask a platform administrator for access." /></main>
+        <main id="main-content" className="dash-page"><PermissionDeniedState title="No branch membership" description="Your account is active but is not assigned to a branch. Ask a platform administrator for access." /></main>
       </AppShell>
     )
   }
@@ -241,7 +241,7 @@ export default function DashboardPage() {
   if (!overview) {
     return (
       <AppShell>
-        <main id="main-content"><LoadingState text="Loading command centre..." /></main>
+        <main id="main-content" className="dash-page"><LoadingState text="Loading command centre..." /></main>
       </AppShell>
     )
   }
@@ -331,7 +331,7 @@ export default function DashboardPage() {
           ))}
         </div>
       </div>
-      <main id="main-content" ref={rootRef}>
+      <main id="main-content" className="dash-page" ref={rootRef}>
         <div className={`page ${effectiveTab === 0 ? 'on' : ''}`}>
           {canViewFinance && (
             <>

@@ -15,9 +15,15 @@ export function apiErrorMessage(error: unknown, fallback = 'Something went wrong
         return first
       }
     }
+    if (!error.response) {
+      return 'Cannot reach the server. Check your connection or that the service is running, then try again.'
+    }
   }
 
   if (error instanceof Error && error.message.length > 0) {
+    if (/network error|failed to fetch|load failed/i.test(error.message)) {
+      return 'Cannot reach the server. Check your connection or that the service is running, then try again.'
+    }
     return error.message
   }
 
